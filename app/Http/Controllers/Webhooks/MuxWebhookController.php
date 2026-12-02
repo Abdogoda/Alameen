@@ -23,10 +23,10 @@ class MuxWebhookController extends Controller
         $webhookSecret = app(SettingsService::class)->get('mux_webhook_secret')
             ?: config('video.drivers.mux.webhook_secret');
 
-        // Optional webhook signature verification
-        if (! empty($webhookSecret) && ! empty($signatureHeader)) {
-            if (! $this->verifySignature($request->getContent(), $signatureHeader, $webhookSecret)) {
-                Log::warning('MUX Webhook signature verification failed.');
+        // Enforce webhook signature verification whenever a webhook secret is configured
+        if (! empty($webhookSecret)) {
+            if (empty($signatureHeader) || ! $this->verifySignature($request->getContent(), $signatureHeader, $webhookSecret)) {
+                Log::warning('MUX Webhook signature verification failed or missing signature header.');
 
                 return response()->json(['error' => 'Invalid webhook signature'], 401);
             }

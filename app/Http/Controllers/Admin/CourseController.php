@@ -84,9 +84,19 @@ class CourseController extends Controller
     public function edit(Course $course): View
     {
         $course->loadCount(['levels', 'videos', 'users']);
+        $activeDriver = $this->videoManager->getActiveDriver();
         $isMuxConfigured = $this->videoManager->isMuxConfigured();
+        $promoTokens = $this->generateMuxPreviewTokens($course->mux_playback_id);
 
-        return view('admin.courses.edit', compact('course', 'isMuxConfigured'));
+        return view('admin.courses.edit', [
+            'course' => $course,
+            'isMuxConfigured' => $isMuxConfigured,
+            'activeDriverName' => $activeDriver->name(),
+            'activeDriverTitle' => $activeDriver->title(),
+            'promoPlaybackToken' => $promoTokens['playback_token'],
+            'promoStoryboardToken' => $promoTokens['storyboard_token'],
+            'promoThumbnailToken' => $promoTokens['thumbnail_token'],
+        ]);
     }
 
     /**
@@ -103,21 +113,24 @@ class CourseController extends Controller
         $validated['is_published'] = $request->boolean('is_published', true);
         $validated['auto_enroll_students'] = $request->boolean('auto_enroll_students', false);
 
-        // Handle thumbnail upload
-        if ($request->hasFile('thumbnail_file')) {
-            $path = $request->file('thumbnail_file')->store('courses/thumbnails', 'public');
-            if (is_string($path)) {
-                $validated['thumbnail'] = Storage::url($path);
-            }
-        }
-
-        // Handle promo video file upload to MUX or storage
+        // Handle promo video file upload via configured video service (no local fallback)
         if ($request->hasFile('promo_video_file')) {
-            $uploadResult = $this->muxService->handleVideoUpload($request->file('promo_video_file'));
-            $validated['promo_video_source'] = $uploadResult['video_source'];
-            $validated['promo_video_url'] = $uploadResult['video_url'];
-            $validated['mux_playback_id'] = $uploadResult['mux_playback_id'];
-            $validated['mux_asset_id'] = $uploadResult['mux_asset_id'];
+            try {
+                $uploadResult = $this->videoManager->handleVideoUpload($request->file('promo_video_file'));
+                $validated['promo_video_source'] = $uploadResult['video_source'];
+                $validated['promo_video_url'] = $uploadResult['video_url'];
+                $validated['mux_playback_id'] = $uploadResult['mux_playback_id'];
+                $validated['mux_asset_id'] = $uploadResult['mux_asset_id'];
+            } catch (\Throwable $e) {
+                Log::error('[VIDEO_UPLOAD] Course store promo video upload failed', [
+                    'error' => $e->getMessage(),
+                ]);
+
+                return back()
+                    ->withInput()
+                    ->with('error', $e->getMessage())
+                    ->withErrors(['promo_video_file' => $e->getMessage()]);
+            }
         } elseif (! empty($validated['promo_video_source']) && $validated['promo_video_source'] === 'local' && ! empty($validated['promo_video_url'])) {
             $validated['promo_video_source'] = 'local';
             $validated['promo_video_url'] = $validated['promo_video_url'];
@@ -138,6 +151,14 @@ class CourseController extends Controller
             }
         }
 
+        // Handle thumbnail upload
+        if ($request->hasFile('thumbnail_file')) {
+            $path = $request->file('thumbnail_file')->store('courses/thumbnails', 'public');
+            if (is_string($path)) {
+                $validated['thumbnail'] = Storage::url($path);
+            }
+        }
+
         $course = Course::create($validated);
 
         return redirect()->route('admin.courses.show', $course)
@@ -155,21 +176,25 @@ class CourseController extends Controller
         $validated['is_published'] = $request->boolean('is_published', true);
         $validated['auto_enroll_students'] = $request->boolean('auto_enroll_students', false);
 
-        // Handle thumbnail upload
-        if ($request->hasFile('thumbnail_file')) {
-            $path = $request->file('thumbnail_file')->store('courses/thumbnails', 'public');
-            if (is_string($path)) {
-                $validated['thumbnail'] = Storage::url($path);
-            }
-        }
-
-        // Handle promo video file upload to MUX or storage
+        // Handle promo video file upload via configured video service (no local fallback)
         if ($request->hasFile('promo_video_file')) {
-            $uploadResult = $this->muxService->handleVideoUpload($request->file('promo_video_file'));
-            $validated['promo_video_source'] = $uploadResult['video_source'];
-            $validated['promo_video_url'] = $uploadResult['video_url'];
-            $validated['mux_playback_id'] = $uploadResult['mux_playback_id'];
-            $validated['mux_asset_id'] = $uploadResult['mux_asset_id'];
+            try {
+                $uploadResult = $this->videoManager->handleVideoUpload($request->file('promo_video_file'));
+                $validated['promo_video_source'] = $uploadResult['video_source'];
+                $validated['promo_video_url'] = $uploadResult['video_url'];
+                $validated['mux_playback_id'] = $uploadResult['mux_playback_id'];
+                $validated['mux_asset_id'] = $uploadResult['mux_asset_id'];
+            } catch (\Throwable $e) {
+                Log::error('[VIDEO_UPLOAD] Course update promo video upload failed', [
+                    'course_id' => $course->id,
+                    'error' => $e->getMessage(),
+                ]);
+
+                return back()
+                    ->withInput()
+                    ->with('error', $e->getMessage())
+                    ->withErrors(['promo_video_file' => $e->getMessage()]);
+            }
         } elseif (! empty($validated['promo_video_source']) && $validated['promo_video_source'] === 'local' && ! empty($validated['promo_video_url'])) {
             $validated['promo_video_source'] = 'local';
             $validated['promo_video_url'] = $validated['promo_video_url'];
@@ -187,6 +212,14 @@ class CourseController extends Controller
             $validated['mux_playback_id'] = $parsed['mux_playback_id'];
             if ($parsed['video_source'] !== 'mux') {
                 $validated['mux_asset_id'] = null;
+            }
+        }
+
+        // Handle thumbnail upload
+        if ($request->hasFile('thumbnail_file')) {
+            $path = $request->file('thumbnail_file')->store('courses/thumbnails', 'public');
+            if (is_string($path)) {
+                $validated['thumbnail'] = Storage::url($path);
             }
         }
 
@@ -349,10 +382,25 @@ class CourseController extends Controller
             $video->refresh();
         }
 
+        // Auto-sync pending MUX video metadata when opening the edit page if playback ID is not yet populated
+        if ($video->video_source === 'mux' && empty($video->mux_playback_id) && (! empty($video->mux_asset_id) || ! empty($video->mux_upload_id))) {
+            try {
+                if ($this->syncVideoFromMux($video)) {
+                    $video->refresh();
+                }
+            } catch (\Throwable $e) {
+                Log::warning('[VIDEO_UPLOAD] editLesson auto-sync from MUX failed', [
+                    'video_id' => $video->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
         $course->load('levels');
         $video->load('clinicalTask');
         $activeDriver = $this->videoManager->getActiveDriver();
         $isMuxConfigured = $this->videoManager->isMuxConfigured();
+        $previewTokens = $this->generateMuxPreviewTokens($video->mux_playback_id);
 
         return view('admin.courses.lessons.edit', [
             'course' => $course,
@@ -360,6 +408,9 @@ class CourseController extends Controller
             'activeDriverName' => $activeDriver->name(),
             'activeDriverTitle' => $activeDriver->title(),
             'isMuxConfigured' => $isMuxConfigured,
+            'playbackToken' => $previewTokens['playback_token'],
+            'storyboardToken' => $previewTokens['storyboard_token'],
+            'thumbnailToken' => $previewTokens['thumbnail_token'],
         ]);
     }
 
@@ -387,7 +438,7 @@ class CourseController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => __('خدمة MUX غير مهيأة على السيرفر، يتم الرفع المباشر عبر السيرفر المحلي.'),
+                'message' => __('خدمة MUX غير مهيأة على السيرفر، تعذر رفع الفيديو. يرجى تهيئة مفاتيح MUX من الإعدادات.'),
             ], 400);
         }
 
@@ -409,7 +460,7 @@ class CourseController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => __('فشل إنشاء رابط الرفع لمنصة MUX.'),
+                'message' => __('فشل إنشاء رابط الرفع لمنصة MUX. لم يتم رفع الفيديو.'),
             ], 500);
         }
 
@@ -511,13 +562,19 @@ class CourseController extends Controller
                 break;
             }
         }
-        $playbackId = $signedPlayback['id'] ?? ($playbackIds[0]['id'] ?? null);
-        $durationSeconds = isset($asset['duration']) ? (int) round((float) $asset['duration']) : null;
 
-        $playbackToken = null;
-        if ($playbackId) {
-            $playbackToken = app(MuxTokenService::class)->generatePlaybackToken($playbackId);
+        $playbackId = $signedPlayback['id'] ?? ($playbackIds[0]['id'] ?? null);
+
+        // Enforce signed playback ID availability once the asset is ready
+        if (! $signedPlayback && $assetStatus === 'ready' && ! empty($assetId)) {
+            $newSignedId = $muxDriver->createSignedPlaybackId($assetId);
+            if ($newSignedId) {
+                $playbackId = $newSignedId;
+            }
         }
+
+        $durationSeconds = isset($asset['duration']) ? (int) round((float) $asset['duration']) : null;
+        $previewTokens = $this->generateMuxPreviewTokens($playbackId);
 
         // True verification: MUX has created asset, assigned playback ID, and is either ready or preparing without errors
         $isVerified = ! empty($assetId) && (! empty($playbackId) || in_array($assetStatus, ['preparing', 'ready'], true));
@@ -527,7 +584,7 @@ class CourseController extends Controller
             'asset_status' => $assetStatus,
             'playback_id' => $playbackId,
             'duration_seconds' => $durationSeconds,
-            'has_playback_token' => ! empty($playbackToken),
+            'has_playback_token' => ! empty($previewTokens['playback_token']),
             'is_verified' => $isVerified,
         ]);
 
@@ -538,7 +595,9 @@ class CourseController extends Controller
             'upload_status' => $uploadStatus,
             'asset_id' => $assetId,
             'playback_id' => $playbackId,
-            'playback_token' => $playbackToken,
+            'playback_token' => $previewTokens['playback_token'],
+            'storyboard_token' => $previewTokens['storyboard_token'],
+            'thumbnail_token' => $previewTokens['thumbnail_token'],
             'duration_seconds' => $durationSeconds,
             'duration_minutes' => $durationSeconds ? (int) ceil($durationSeconds / 60) : null,
         ]);
@@ -549,6 +608,18 @@ class CourseController extends Controller
      */
     public function uploadPromoChunk(UploadCoursePromoChunkRequest $request, Course $course): JsonResponse
     {
+        if ($this->videoManager->getDefaultDriver() !== 'local') {
+            $activeDriver = $this->videoManager->getActiveDriver();
+
+            return response()->json([
+                'status' => 'error',
+                'success' => false,
+                'message' => __('تم إيقاف الرفع المحلي الاحتياطي. يرجى الرفع عبر خدمة (:service) فقط، ولم يتم رفع الفيديو.', [
+                    'service' => $activeDriver->title(),
+                ]),
+            ], 422);
+        }
+
         $validated = $request->validated();
 
         $uploadId = $this->chunkedUploadService->sanitizeUploadId($validated['upload_id']);
@@ -667,6 +738,18 @@ class CourseController extends Controller
      */
     public function uploadLessonChunk(UploadLessonChunkRequest $request, Course $course): JsonResponse
     {
+        if ($this->videoManager->getDefaultDriver() !== 'local') {
+            $activeDriver = $this->videoManager->getActiveDriver();
+
+            return response()->json([
+                'status' => 'error',
+                'success' => false,
+                'message' => __('تم إيقاف الرفع المحلي الاحتياطي. يرجى الرفع عبر خدمة (:service) فقط، ولم يتم رفع الفيديو.', [
+                    'service' => $activeDriver->title(),
+                ]),
+            ], 422);
+        }
+
         $validated = $request->validated();
 
         $uploadId = $this->chunkedUploadService->sanitizeUploadId($validated['upload_id']);
@@ -846,14 +929,26 @@ class CourseController extends Controller
             'mux_upload_id' => $validated['mux_upload_id'] ?? null,
         ];
 
-        // 1. Direct standard video file upload fallback
+        // 1. Direct video file upload via configured service (no local fallback)
         if ($request->hasFile('video_file')) {
-            $uploadResult = $this->videoManager->handleVideoUpload($request->file('video_file'));
-            $videoData['video_source'] = $uploadResult['video_source'];
-            $videoData['video_url'] = $uploadResult['video_url'];
-            $videoData['mux_playback_id'] = $uploadResult['mux_playback_id'];
-            $videoData['mux_asset_id'] = $uploadResult['mux_asset_id'];
-            $videoData['mux_upload_id'] = null;
+            try {
+                $uploadResult = $this->videoManager->handleVideoUpload($request->file('video_file'));
+                $videoData['video_source'] = $uploadResult['video_source'];
+                $videoData['video_url'] = $uploadResult['video_url'];
+                $videoData['mux_playback_id'] = $uploadResult['mux_playback_id'];
+                $videoData['mux_asset_id'] = $uploadResult['mux_asset_id'];
+                $videoData['mux_upload_id'] = null;
+            } catch (\Throwable $e) {
+                Log::error('[VIDEO_UPLOAD] storeVideo upload failed', [
+                    'course_id' => $course->id,
+                    'error' => $e->getMessage(),
+                ]);
+
+                return back()
+                    ->withInput()
+                    ->with('error', $e->getMessage())
+                    ->withErrors(['video_file' => $e->getMessage()]);
+            }
         } elseif (($validated['video_source'] ?? '') === 'local' || (! empty($validated['video_url']) && (str_contains($validated['video_url'], '/storage/') || str_starts_with($validated['video_url'], 'videos/')))) {
             // Local chunked or server-stored video file
             $videoData['video_source'] = 'local';
@@ -871,7 +966,7 @@ class CourseController extends Controller
             if (empty($videoData['video_url'])) {
                 $videoData['video_url'] = 'mux://upload/'.$videoData['mux_upload_id'];
             }
-        } elseif (! empty($validated['video_url']) && empty($validated['video_source'])) {
+        } elseif (! empty($validated['video_url']) && (empty($validated['video_source']) || $validated['video_source'] === 'link')) {
             $parsed = $this->videoManager->parseVideoInput($validated['video_url']);
             $videoData['video_source'] = $parsed['video_source'];
             $videoData['video_url'] = $parsed['video_url'];
@@ -894,6 +989,19 @@ class CourseController extends Controller
         ]);
 
         $video = Video::create($videoData);
+
+        // If saved during MUX encoding before playback_id was populated, try resolving it immediately
+        if ($video->video_source === 'mux' && empty($video->mux_playback_id) && (! empty($video->mux_asset_id) || ! empty($video->mux_upload_id))) {
+            try {
+                $this->syncVideoFromMux($video);
+                $video->refresh();
+            } catch (\Throwable $e) {
+                Log::warning('[VIDEO_UPLOAD] storeVideo post-create MUX sync failed', [
+                    'video_id' => $video->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
 
         Log::info('[VIDEO_UPLOAD] Video record created in database', [
             'video_id' => $video->id,
@@ -924,6 +1032,8 @@ class CourseController extends Controller
      */
     public function updateVideo(UpdateVideoRequest $request, Course $course, Video $video): RedirectResponse
     {
+        abort_if($video->course_id !== $course->id, 404);
+
         $validated = $request->validated();
 
         $updateData = [
@@ -945,13 +1055,26 @@ class CourseController extends Controller
         $uploadTab = $validated['upload_tab'] ?? null;
 
         if ($request->hasFile('video_file')) {
-            $uploadResult = $this->videoManager->handleVideoUpload($request->file('video_file'));
-            $updateData['video_source'] = $uploadResult['video_source'];
-            $updateData['video_url'] = $uploadResult['video_url'];
-            $updateData['mux_playback_id'] = $uploadResult['mux_playback_id'];
-            $updateData['mux_asset_id'] = $uploadResult['mux_asset_id'];
-            $updateData['mux_upload_id'] = null;
-            $updateData['bunny_video_id'] = null;
+            try {
+                $uploadResult = $this->videoManager->handleVideoUpload($request->file('video_file'));
+                $updateData['video_source'] = $uploadResult['video_source'];
+                $updateData['video_url'] = $uploadResult['video_url'];
+                $updateData['mux_playback_id'] = $uploadResult['mux_playback_id'];
+                $updateData['mux_asset_id'] = $uploadResult['mux_asset_id'];
+                $updateData['mux_upload_id'] = null;
+                $updateData['bunny_video_id'] = null;
+            } catch (\Throwable $e) {
+                Log::error('[VIDEO_UPLOAD] updateVideo upload failed', [
+                    'course_id' => $course->id,
+                    'video_id' => $video->id,
+                    'error' => $e->getMessage(),
+                ]);
+
+                return back()
+                    ->withInput()
+                    ->with('error', $e->getMessage())
+                    ->withErrors(['video_file' => $e->getMessage()]);
+            }
         } elseif ($uploadTab === 'chunked' || ($uploadTab === null && ($validated['video_source'] ?? '') === 'local')) {
             $videoSource = $validated['video_source'] ?? 'local';
             if ($videoSource === 'local' || (! empty($validated['video_url']) && (str_contains($validated['video_url'], '/storage/') || str_starts_with($validated['video_url'], 'videos/')))) {
@@ -961,12 +1084,18 @@ class CourseController extends Controller
                 $updateData['mux_asset_id'] = null;
                 $updateData['mux_upload_id'] = null;
                 $updateData['bunny_video_id'] = null;
-            } elseif ($videoSource === 'mux' && ! empty($validated['mux_playback_id'])) {
+            } elseif ($videoSource === 'mux' && (! empty($validated['mux_playback_id']) || ! empty($validated['mux_asset_id']) || ! empty($validated['mux_upload_id']))) {
+                $newPlaybackId = ! empty($validated['mux_playback_id']) ? trim((string) $validated['mux_playback_id']) : null;
+                $newAssetId = ! empty($validated['mux_asset_id']) ? trim((string) $validated['mux_asset_id']) : null;
+                $newUploadId = ! empty($validated['mux_upload_id']) ? trim((string) $validated['mux_upload_id']) : null;
+
                 $updateData['video_source'] = 'mux';
-                $updateData['mux_playback_id'] = trim($validated['mux_playback_id']);
-                $updateData['mux_asset_id'] = $validated['mux_asset_id'] ?? $video->mux_asset_id;
-                $updateData['mux_upload_id'] = $validated['mux_upload_id'] ?? $video->mux_upload_id;
-                $updateData['video_url'] = "https://stream.mux.com/{$updateData['mux_playback_id']}.m3u8";
+                $updateData['mux_playback_id'] = $newPlaybackId;
+                $updateData['mux_asset_id'] = $newAssetId ?? ($newUploadId && $newUploadId !== $video->mux_upload_id ? null : $video->mux_asset_id);
+                $updateData['mux_upload_id'] = $newUploadId ?? $video->mux_upload_id;
+                $updateData['video_url'] = $newPlaybackId
+                    ? "https://stream.mux.com/{$newPlaybackId}.m3u8"
+                    : ($updateData['mux_upload_id'] ? 'mux://upload/'.$updateData['mux_upload_id'] : null);
                 $updateData['bunny_video_id'] = null;
             }
         } elseif ($uploadTab === 'link' || ($uploadTab === null && ! empty($validated['video_url']))) {
@@ -977,7 +1106,7 @@ class CourseController extends Controller
                 $updateData['video_url'] = $parsed['video_url'];
                 $updateData['mux_playback_id'] = $parsed['mux_playback_id'];
                 $updateData['bunny_video_id'] = null;
-                if ($parsed['video_source'] !== 'mux') {
+                if ($parsed['video_source'] !== 'mux' || $parsed['mux_playback_id'] !== $video->mux_playback_id) {
                     $updateData['mux_asset_id'] = null;
                     $updateData['mux_upload_id'] = null;
                 }
@@ -1010,6 +1139,18 @@ class CourseController extends Controller
 
         $video->update($updateData);
 
+        if ($video->video_source === 'mux' && empty($video->mux_playback_id) && (! empty($video->mux_asset_id) || ! empty($video->mux_upload_id))) {
+            try {
+                $this->syncVideoFromMux($video);
+                $video->refresh();
+            } catch (\Throwable $e) {
+                Log::warning('[VIDEO_UPLOAD] updateVideo post-update MUX sync failed', [
+                    'video_id' => $video->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
         Log::info('[VIDEO_UPLOAD] Video record updated in database', [
             'video_id' => $video->id,
             'course_id' => $course->id,
@@ -1040,6 +1181,8 @@ class CourseController extends Controller
      */
     public function destroyVideo(Course $course, Video $video): RedirectResponse
     {
+        abort_if($video->course_id !== $course->id, 404);
+
         if (! empty($video->mux_asset_id)) {
             $this->muxService->deleteAsset($video->mux_asset_id);
         }
@@ -1054,6 +1197,8 @@ class CourseController extends Controller
      */
     public function togglePublishVideo(Course $course, Video $video): RedirectResponse
     {
+        abort_if($video->course_id !== $course->id, 404);
+
         $video->update(['is_published' => ! $video->is_published]);
 
         $statusMsg = $video->is_published
@@ -1068,13 +1213,46 @@ class CourseController extends Controller
      */
     public function syncMuxVideo(Course $course, Video $video): RedirectResponse
     {
+        abort_if($video->course_id !== $course->id, 404);
+
+        if (empty($video->mux_asset_id) && empty($video->mux_upload_id)) {
+            return back()->with('error', __('هذا الدرس غير مرتبط بأصل أو جلسة رفع على MUX.'));
+        }
+
+        if (! $this->muxService->isConfigured()) {
+            return back()->with('error', __('بيانات اتصال MUX API غير مهيأة حالياً.'));
+        }
+
+        if (! $this->syncVideoFromMux($video)) {
+            return back()->with('error', __('تعذر العثور على بيانات الفيديو على سيرفرات MUX أو أن الفيديو لا يزال قيد الرفع.'));
+        }
+
+        return back()->with('success', __('تمت مزامنة بيانات الفيديو وتأمين البث المشفر مع MUX بنجاح.'));
+    }
+
+    /**
+     * Resolve asset ID (from upload if needed) and ensure a signed playback ID is synced on the Video model.
+     */
+    protected function syncVideoFromMux(Video $video, bool $createSignedIfMissing = true): bool
+    {
+        if (! $this->muxService->isConfigured()) {
+            return false;
+        }
+
+        if (empty($video->mux_asset_id) && ! empty($video->mux_upload_id)) {
+            $upload = $this->muxService->getUpload($video->mux_upload_id);
+            if (! empty($upload['asset_id'])) {
+                $video->mux_asset_id = $upload['asset_id'];
+            }
+        }
+
         if (empty($video->mux_asset_id)) {
-            return back()->with('error', __('هذا الدرس غير مرتبط بأصل فيديو على MUX.'));
+            return false;
         }
 
         $asset = $this->muxService->getAsset($video->mux_asset_id);
         if (! $asset) {
-            return back()->with('error', __('تعذر العثور على بيانات الفيديو على سيرفرات MUX.'));
+            return false;
         }
 
         $playbackIds = is_array($asset['playback_ids'] ?? null) ? $asset['playback_ids'] : [];
@@ -1086,8 +1264,8 @@ class CourseController extends Controller
             }
         }
 
-        // If no signed playback ID exists yet, create one!
-        if (! $signedPlayback) {
+        // Security: Strictly enforce signed playback policy; create a signed ID if none exists yet
+        if (! $signedPlayback && $createSignedIfMissing) {
             $newSignedId = $this->muxService->createSignedPlaybackId($video->mux_asset_id);
             if ($newSignedId) {
                 $video->mux_playback_id = $newSignedId;
@@ -1105,7 +1283,38 @@ class CourseController extends Controller
         $video->video_source = 'mux';
         $video->save();
 
-        return back()->with('success', __('تمت مزامنة بيانات الفيديو وتأمين البث المشفر مع MUX بنجاح.'));
+        return ! empty($video->mux_playback_id);
+    }
+
+    /**
+     * Generate short-lived RS256 preview tokens for admin <mux-player> previews.
+     *
+     * @return array{playback_token: string, storyboard_token: string, thumbnail_token: string}
+     */
+    protected function generateMuxPreviewTokens(?string $playbackId): array
+    {
+        if (empty($playbackId)) {
+            return [
+                'playback_token' => '',
+                'storyboard_token' => '',
+                'thumbnail_token' => '',
+            ];
+        }
+
+        $tokenService = app(MuxTokenService::class);
+        if (! $tokenService->isConfigured()) {
+            return [
+                'playback_token' => '',
+                'storyboard_token' => '',
+                'thumbnail_token' => '',
+            ];
+        }
+
+        return [
+            'playback_token' => (string) ($tokenService->generatePlaybackToken($playbackId) ?? ''),
+            'storyboard_token' => (string) ($tokenService->generateStoryboardToken($playbackId) ?? ''),
+            'thumbnail_token' => (string) ($tokenService->generateThumbnailToken($playbackId) ?? ''),
+        ];
     }
 
     /**
@@ -1228,7 +1437,7 @@ class CourseController extends Controller
         if (! $upload) {
             return response()->json([
                 'success' => false,
-                'message' => __('MUX API غير مهيأ حالياً، يرجى تفعيل مفاتيح MUX في ملف البيئة أو استخدام خيار الرابط/الرفع المباشر.'),
+                'message' => __('تعذر الاتصال بخدمة MUX حالياً أو أن المفاتيح غير مهيأة. لم يتم رفع الفيديو، يرجى التحقق من إعدادات MUX أو استخدام خيار الرابط الخارجي.'),
             ], 422);
         }
 

@@ -347,20 +347,26 @@ class CourseManagementAndMuxTest extends TestCase
     }
 
     /**
-     * 9. Test file upload fallback when MUX credentials are not configured.
+     * 9. Test MuxVideoService throws instead of falling back locally when MUX credentials are not configured.
      */
-    public function test_video_file_upload_stores_locally_as_fallback(): void
+    public function test_mux_video_upload_fails_without_local_fallback_when_unconfigured(): void
     {
         Storage::fake('public');
+        config([
+            'video.drivers.mux.token_id' => null,
+            'video.drivers.mux.token_secret' => null,
+        ]);
 
         $muxService = app(MuxVideoService::class);
         $fakeVideo = UploadedFile::fake()->create('lecture.mp4', 1024, 'video/mp4');
 
-        $result = $muxService->handleVideoUpload($fakeVideo);
+        $this->expectException(\RuntimeException::class);
 
-        $this->assertEquals('local', $result['video_source']);
-        $this->assertNotNull($result['video_url']);
-        $this->assertNull($result['mux_playback_id']);
+        try {
+            $muxService->handleVideoUpload($fakeVideo);
+        } finally {
+            $this->assertEmpty(Storage::disk('public')->allFiles());
+        }
     }
 
     /**
@@ -635,9 +641,9 @@ class CourseManagementAndMuxTest extends TestCase
     }
 
     /**
-     * 16. Test VideoServiceManager driver abstraction and local fallback.
+     * 16. Test VideoServiceManager driver abstraction does not fall back to local storage.
      */
-    public function test_video_service_manager_driver_abstraction_and_local_fallback(): void
+    public function test_video_service_manager_does_not_fallback_to_local_when_mux_fails_or_unconfigured(): void
     {
         Storage::fake('public');
 
@@ -647,16 +653,41 @@ class CourseManagementAndMuxTest extends TestCase
         $this->assertInstanceOf(VideoDriverInterface::class, $manager->driver('mux'));
         $this->assertInstanceOf(VideoDriverInterface::class, $manager->driver('local'));
 
-        // When MUX is not configured, active driver falls back automatically to local
+        config([
+            'video.default' => 'mux',
+            'video.drivers.mux.token_id' => null,
+            'video.drivers.mux.token_secret' => null,
+        ]);
+
+        // Active driver stays MUX even when unconfigured (no local fallback)
         $activeDriver = $manager->getActiveDriver();
-        $this->assertEquals('local', $activeDriver->name());
+        $this->assertEquals('mux', $activeDriver->name());
 
         $fakeFile = UploadedFile::fake()->create('speech_lesson.mp4', 1024, 'video/mp4');
-        $uploadResult = $manager->handleVideoUpload($fakeFile);
 
-        $this->assertEquals('local', $uploadResult['video_source']);
-        $this->assertEquals('local', $uploadResult['driver_used']);
-        $this->assertNotNull($uploadResult['video_url']);
+        try {
+            $manager->handleVideoUpload($fakeFile);
+            $this->fail('Expected RuntimeException when MUX is not configured.');
+        } catch (\RuntimeException $e) {
+            $this->assertEmpty(Storage::disk('public')->allFiles());
+        }
+
+        // Also ensure MUX API failure does not fall back to local storage
+        config([
+            'video.drivers.mux.token_id' => 'test-token-id',
+            'video.drivers.mux.token_secret' => 'test-token-secret',
+        ]);
+
+        Http::fake([
+            'https://api.mux.com/video/v1/uploads' => Http::response(['error' => ['messages' => ['Service unavailable']]], 503),
+        ]);
+
+        try {
+            $manager->handleVideoUpload($fakeFile);
+            $this->fail('Expected RuntimeException when MUX API fails.');
+        } catch (\RuntimeException $e) {
+            $this->assertEmpty(Storage::disk('public')->allFiles());
+        }
     }
 
     /**
@@ -911,5 +942,163 @@ class CourseManagementAndMuxTest extends TestCase
         $this->assertEquals('mux', $this->course->promo_video_source);
         $this->assertEquals('NewPromoPlaybackId123456', $this->course->mux_playback_id);
         $this->assertEquals('NewPromoAssetId123456', $this->course->mux_asset_id);
+    }
+
+    /**
+     * 22. Test lesson store and update notify user and do not upload locally when MUX fails.
+     */
+    public function test_store_and_update_lesson_notify_user_and_do_not_upload_when_mux_fails(): void
+    {
+        Storage::fake('public');
+        config([
+            'video.default' => 'mux',
+            'video.drivers.mux.token_id' => 'test-token-id',
+            'video.drivers.mux.token_secret' => 'test-token-secret',
+        ]);
+
+        Http::fake([
+            'https://api.mux.com/video/v1/uploads' => Http::response(['error' => ['messages' => ['MUX error']]], 500),
+        ]);
+
+        $level = Level::create([
+            'course_id' => $this->course->id,
+            'title_ar' => 'المستوى التجريبي',
+            'sort_order' => 1,
+        ]);
+
+        $fakeVideo = UploadedFile::fake()->create('lesson_fail.mp4', 1024, 'video/mp4');
+
+        $storeResponse = $this->actingAs($this->admin, 'admin')
+            ->post(route('admin.courses.videos.store', $this->course), [
+                'level_id' => $level->id,
+                'title_ar' => 'درس لن يتم رفعه',
+                'duration_minutes' => 15,
+                'video_file' => $fakeVideo,
+            ]);
+
+        $storeResponse->assertRedirect();
+        $storeResponse->assertSessionHas('error');
+        $storeResponse->assertSessionHasErrors('video_file');
+        $this->assertDatabaseMissing('videos', ['title_ar' => 'درس لن يتم رفعه']);
+        $this->assertEmpty(Storage::disk('public')->allFiles());
+
+        $existingVideo = Video::create([
+            'course_id' => $this->course->id,
+            'level_id' => $level->id,
+            'title_ar' => 'درس حالي محفوظ',
+            'slug' => 'existing-safe-lesson',
+            'video_source' => 'mux',
+            'mux_playback_id' => 'originalPlayback123456',
+            'video_url' => 'https://stream.mux.com/originalPlayback123456.m3u8',
+            'duration_seconds' => 600,
+            'sort_order' => 1,
+        ]);
+
+        $updateResponse = $this->actingAs($this->admin, 'admin')
+            ->put(route('admin.courses.videos.update', [$this->course, $existingVideo]), [
+                'level_id' => $level->id,
+                'title_ar' => 'محاولة تحديث فاشلة',
+                'duration_minutes' => 20,
+                'video_file' => $fakeVideo,
+            ]);
+
+        $updateResponse->assertRedirect();
+        $updateResponse->assertSessionHas('error');
+        $updateResponse->assertSessionHasErrors('video_file');
+        $existingVideo->refresh();
+        $this->assertEquals('درس حالي محفوظ', $existingVideo->title_ar);
+        $this->assertEquals('mux', $existingVideo->video_source);
+        $this->assertEquals('originalPlayback123456', $existingVideo->mux_playback_id);
+        $this->assertEmpty(Storage::disk('public')->allFiles());
+    }
+
+    /**
+     * 23. Test course store and update notify user and do not upload locally when MUX fails.
+     */
+    public function test_store_and_update_course_promo_notify_user_and_do_not_upload_when_mux_fails(): void
+    {
+        Storage::fake('public');
+        config([
+            'video.default' => 'mux',
+            'video.drivers.mux.token_id' => null,
+            'video.drivers.mux.token_secret' => null,
+        ]);
+
+        $fakePromo = UploadedFile::fake()->create('promo_fail.mp4', 1024, 'video/mp4');
+
+        $storeResponse = $this->actingAs($this->admin, 'admin')
+            ->post(route('admin.courses.store'), [
+                'title_ar' => 'كورس لن يتم رفعه',
+                'price' => 500,
+                'access_duration_days' => 180,
+                'promo_video_file' => $fakePromo,
+            ]);
+
+        $storeResponse->assertRedirect();
+        $storeResponse->assertSessionHas('error');
+        $storeResponse->assertSessionHasErrors('promo_video_file');
+        $this->assertDatabaseMissing('courses', ['title_ar' => 'كورس لن يتم رفعه']);
+        $this->assertEmpty(Storage::disk('public')->allFiles());
+
+        $originalTitle = $this->course->title_ar;
+        $updateResponse = $this->actingAs($this->admin, 'admin')
+            ->put(route('admin.courses.update', $this->course), [
+                'title_ar' => 'تحديث كورس فاشل',
+                'slug' => $this->course->slug,
+                'price' => 1200,
+                'access_duration_days' => 365,
+                'promo_video_file' => $fakePromo,
+            ]);
+
+        $updateResponse->assertRedirect();
+        $updateResponse->assertSessionHas('error');
+        $updateResponse->assertSessionHasErrors('promo_video_file');
+        $this->course->refresh();
+        $this->assertEquals($originalTitle, $this->course->title_ar);
+        $this->assertEmpty(Storage::disk('public')->allFiles());
+    }
+
+    /**
+     * 24. Test chunked local upload endpoints reject fallback uploads when MUX is the default driver.
+     */
+    public function test_chunk_upload_endpoints_reject_local_fallback_when_mux_is_default_driver(): void
+    {
+        Storage::fake('public');
+        Storage::fake('local');
+        config(['video.default' => 'mux']);
+
+        $chunk = UploadedFile::fake()->create('chunk_0.part', 500, 'application/octet-stream');
+
+        $lessonResp = $this->actingAs($this->admin, 'admin')
+            ->postJson(route('admin.courses.videos.chunk.upload', $this->course), [
+                'upload_id' => 'blocked_lesson_upload',
+                'chunk_index' => 0,
+                'total_chunks' => 1,
+                'original_filename' => 'blocked.mp4',
+                'file_chunk' => $chunk,
+            ]);
+
+        $lessonResp->assertStatus(422)
+            ->assertJson([
+                'status' => 'error',
+                'success' => false,
+            ]);
+
+        $promoResp = $this->actingAs($this->admin, 'admin')
+            ->postJson(route('admin.courses.promo.chunk.upload', $this->course), [
+                'upload_id' => 'blocked_promo_upload',
+                'chunk_index' => 0,
+                'total_chunks' => 1,
+                'original_filename' => 'blocked_promo.mp4',
+                'file_chunk' => $chunk,
+            ]);
+
+        $promoResp->assertStatus(422)
+            ->assertJson([
+                'status' => 'error',
+                'success' => false,
+            ]);
+
+        $this->assertEmpty(Storage::disk('public')->allFiles());
     }
 }

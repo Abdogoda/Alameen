@@ -215,9 +215,12 @@
                 {{-- Active Service Driver Badge --}}
                 <div class="flex items-center gap-2">
                     <span class="text-[11px] font-bold text-slate-400">{{ __('محرك الخدمة:') }}</span>
-                    <span class="px-2.5 py-1 rounded-lg text-xs font-bold border flex items-center gap-1.5 {{ $isMuxConfigured ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800' : 'bg-blue-50 dark:bg-slate-800 text-[#012383] dark:text-blue-300 border-blue-200 dark:border-slate-700' }}">
-                        <span class="size-2 rounded-full {{ $isMuxConfigured ? 'bg-emerald-500 animate-pulse' : 'bg-blue-500' }}"></span>
-                        <span>{{ $activeDriverTitle }}</span>
+                    @php
+                        $isServiceReady = $activeDriverName === 'local' || $isMuxConfigured;
+                    @endphp
+                    <span class="px-2.5 py-1 rounded-lg text-xs font-bold border flex items-center gap-1.5 {{ $isServiceReady ? ($isMuxConfigured ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800' : 'bg-blue-50 dark:bg-slate-800 text-[#012383] dark:text-blue-300 border-blue-200 dark:border-slate-700') : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800' }}">
+                        <span class="size-2 rounded-full {{ $isServiceReady ? ($isMuxConfigured ? 'bg-emerald-500 animate-pulse' : 'bg-blue-500') : 'bg-rose-500' }}"></span>
+                        <span>{{ $activeDriverTitle }}{{ $isServiceReady ? '' : ' (' . __('غير مهيأ') . ')' }}</span>
                     </span>
                 </div>
             </div>
@@ -249,6 +252,12 @@
             {{-- TAB 1: Chunked Video Uploader with Live Progress      --}}
             {{-- ===================================================== --}}
             <div x-show="uploadTab === 'chunked'" class="space-y-4">
+                @if($activeDriverName !== 'local' && ! $isMuxConfigured)
+                    <div class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs font-bold flex items-start gap-2.5">
+                        <svg class="size-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                        <span>{{ __('تنبيه: خدمة (:service) غير مهيأة حالياً. لن يتم رفع الفيديو إلى السيرفر المحلي؛ يرجى تهيئة مفاتيح MUX من الإعدادات أو استخدام تبويب الرابط الخارجي.', ['service' => $activeDriverTitle]) }}</span>
+                    </div>
+                @endif
                 
                 {{-- Dropzone / File Picker --}}
                 <div 
@@ -396,6 +405,15 @@
                         </div>
                     </div>
 
+                    {{-- Error Banner --}}
+                    <div id="upload-error-banner" class="hidden p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start gap-3">
+                        <svg class="size-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                        <div class="text-xs space-y-1 flex-1">
+                            <span class="font-bold text-rose-900 dark:text-rose-200 block">{{ __('فشل رفع الفيديو — لم يتم رفع الملف') }}</span>
+                            <p id="upload-error-message" class="text-rose-700 dark:text-rose-300 font-medium leading-relaxed"></p>
+                        </div>
+                    </div>
+
                     {{-- Success & Ready Banner with Live Player Preview --}}
                     <div id="success-banner" class="hidden p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-3">
                         <div class="flex items-center justify-between">
@@ -407,7 +425,7 @@
                         </div>
 
                         {{-- Preview Player --}}
-                        <div class="rounded-xl overflow-hidden bg-black aspect-video max-w-lg mx-auto shadow-inner relative">
+                        <div id="preview-player-container" class="rounded-xl overflow-hidden bg-black aspect-video max-w-lg mx-auto shadow-inner relative">
                             <video id="preview-player" controls preload="metadata" class="size-full"></video>
                         </div>
                         <p id="preview-player-error" class="hidden text-xs text-amber-700 dark:text-amber-400 font-medium text-center py-1.5 bg-amber-50 dark:bg-amber-950/40 rounded-lg border border-amber-200">
@@ -451,6 +469,9 @@
                 />
                 <p class="text-[11px] text-slate-400">
                     {{ __('يدعم النظام التعرف التلقائي على روابط MUX، ملفات .m3u8 المباشرة، يوتيوب، وفيميو.') }}
+                </p>
+                <p class="text-[11px] text-amber-700 dark:text-amber-400 font-medium">
+                    {{ __('ملاحظة: عند النسخ من لوحة تحكم MUX، افتح تبويب Playback and Thumbnails داخل الـ Asset وانسخ الـ Playback ID (وليس Asset ID).') }}
                 </p>
             </div>
         </div>
@@ -525,6 +546,7 @@
     {{-- ===================================================== --}}
     <script src="https://cdn.jsdelivr.net/npm/@mux/upchunk@3/dist/upchunk.min.js"></script>
     <script>
+        const DEFAULT_VIDEO_DRIVER = "{{ $activeDriverName }}";
         const IS_MUX_CONFIGURED = {{ $isMuxConfigured ? 'true' : 'false' }};
         const MUX_DIRECT_UPLOAD_URL = "{{ route('admin.courses.videos.mux.direct_upload', $course) }}";
         const MUX_STATUS_URL_TEMPLATE = "{{ route('admin.courses.videos.mux.upload_status', [$course, ':uploadId']) }}";
@@ -634,6 +656,129 @@
             startVideoUpload(currentFile);
         }
 
+        function renderCreatePreviewPlayer({ playbackId = '', playbackToken = '', storyboardToken = '', thumbnailToken = '', playUrl = '' } = {}) {
+            const container = document.getElementById('preview-player-container');
+            const playerError = document.getElementById('preview-player-error');
+            if (!container) return;
+
+            if (playbackId && window.customElements && customElements.get('mux-player')) {
+                container.innerHTML = '';
+                const muxPlayer = document.createElement('mux-player');
+                muxPlayer.setAttribute('playback-id', playbackId);
+                muxPlayer.setAttribute('stream-type', 'on-demand');
+                muxPlayer.setAttribute('controls', 'true');
+                muxPlayer.setAttribute('disable-picture-in-picture', 'true');
+                muxPlayer.setAttribute('controlslist', 'nodownload noplaybackrate');
+                if (playbackToken) muxPlayer.setAttribute('playback-token', playbackToken);
+                if (storyboardToken) muxPlayer.setAttribute('storyboard-token', storyboardToken);
+                if (thumbnailToken) muxPlayer.setAttribute('thumbnail-token', thumbnailToken);
+                muxPlayer.className = 'size-full';
+                container.appendChild(muxPlayer);
+                return;
+            }
+
+            let player = document.getElementById('preview-player');
+            if (!player) {
+                container.innerHTML = '';
+                player = document.createElement('video');
+                player.id = 'preview-player';
+                player.controls = true;
+                player.preload = 'metadata';
+                player.className = 'size-full';
+                container.appendChild(player);
+            }
+
+            player.onerror = function() {
+                console.warn('Video preview error:', player.error);
+                if (playerError) playerError.classList.remove('hidden');
+            };
+
+            if (playbackId) {
+                const tokenQuery = playbackToken ? `?token=${playbackToken}` : '';
+                const streamUrl = `https://stream.mux.com/${playbackId}.m3u8${tokenQuery}`;
+                if (window.Hls && Hls.isSupported()) {
+                    const hls = new Hls();
+                    hls.loadSource(streamUrl);
+                    hls.attachMedia(player);
+                } else {
+                    player.src = streamUrl;
+                    player.load();
+                }
+            } else if (playUrl) {
+                player.src = playUrl;
+                player.load();
+                player.play().catch(() => {});
+            }
+        }
+
+        function notifyUploadFailure(message, file = null) {
+            stopKeepAlive();
+            isUploading = false;
+            uploadSessionId++;
+
+            if (activeMuxUpload) {
+                try {
+                    activeMuxUpload.abort();
+                } catch (e) {}
+                activeMuxUpload = null;
+            }
+            activeUploadEngine = null;
+
+            const fieldVideoSource = document.getElementById('field-video-source');
+            if (fieldVideoSource) fieldVideoSource.value = 'link';
+            const fieldMuxUploadId = document.getElementById('field-mux-upload-id');
+            if (fieldMuxUploadId) fieldMuxUploadId.value = '';
+            const fieldMuxPlaybackId = document.getElementById('field-mux-playback-id');
+            if (fieldMuxPlaybackId) fieldMuxPlaybackId.value = '';
+            const fieldMuxAssetId = document.getElementById('field-mux-asset-id');
+            if (fieldMuxAssetId) fieldMuxAssetId.value = '';
+
+            const fileInput = document.getElementById('file-video-input');
+            if (fileInput) fileInput.value = '';
+
+            const progressContainer = document.getElementById('upload-progress-container');
+            const dropzone = document.getElementById('chunked-dropzone');
+            const fileNameEl = document.getElementById('progress-file-name');
+            const fileSizeEl = document.getElementById('progress-file-size');
+            const statusBadge = document.getElementById('progress-status-badge');
+            const statusText = document.getElementById('progress-status-text');
+            const processingBanner = document.getElementById('processing-banner');
+            const successBanner = document.getElementById('success-banner');
+            const errorBanner = document.getElementById('upload-error-banner');
+            const errorMessageEl = document.getElementById('upload-error-message');
+            const submitBtn = document.getElementById('btn-submit-lesson');
+            const bannerBtn = document.getElementById('btn-banner-submit');
+
+            if (progressContainer) progressContainer.classList.remove('hidden');
+            if (dropzone) dropzone.classList.remove('opacity-50', 'pointer-events-none');
+            if (processingBanner) processingBanner.classList.add('hidden');
+            if (successBanner) successBanner.classList.add('hidden');
+
+            if (file && fileNameEl) {
+                fileNameEl.textContent = file.name;
+                fileNameEl.title = file.name;
+            }
+            if (file && fileSizeEl) {
+                fileSizeEl.textContent = formatBytes(file.size);
+            }
+
+            if (statusBadge) {
+                statusBadge.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-300 dark:border-rose-800 transition-all';
+            }
+            if (statusText) statusText.textContent = '{{ __("فشل الرفع") }}';
+
+            if (errorBanner) errorBanner.classList.remove('hidden');
+            if (errorMessageEl) errorMessageEl.textContent = message;
+
+            if (submitBtn) submitBtn.disabled = false;
+            if (bannerBtn) bannerBtn.disabled = true;
+
+            if (errorBanner) {
+                errorBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+            alert(message);
+        }
+
         function startVideoUpload(file) {
             uploadSessionId++;
             const currentSession = uploadSessionId;
@@ -643,12 +788,14 @@
             const progressContainer = document.getElementById('upload-progress-container');
             const processingBanner = document.getElementById('processing-banner');
             const successBanner = document.getElementById('success-banner');
+            const errorBanner = document.getElementById('upload-error-banner');
             const submitBtn = document.getElementById('btn-submit-lesson');
             const bannerBtn = document.getElementById('btn-banner-submit');
 
             if (progressContainer) progressContainer.classList.remove('hidden');
             if (processingBanner) processingBanner.classList.add('hidden');
             if (successBanner) successBanner.classList.add('hidden');
+            if (errorBanner) errorBanner.classList.add('hidden');
             if (submitBtn) submitBtn.disabled = true;
             if (bannerBtn) bannerBtn.disabled = true;
 
@@ -668,25 +815,31 @@
                 fileSize: formatBytes(file.size),
                 fileSizeBytes: file.size,
                 fileType: file.type,
+                defaultDriver: DEFAULT_VIDEO_DRIVER,
                 isMuxConfigured: IS_MUX_CONFIGURED,
                 upchunkAvailable: typeof UpChunk !== 'undefined'
             });
 
-            // When MUX is configured, upload directly to MUX (Zero Gateway Timeout, Zero Server Load)
-            if (IS_MUX_CONFIGURED && typeof UpChunk !== 'undefined') {
+            if (DEFAULT_VIDEO_DRIVER === 'local') {
+                activeUploadEngine = 'local';
+                return startLocalChunkedUpload(file, currentSession);
+            }
+
+            if (DEFAULT_VIDEO_DRIVER === 'mux') {
+                if (!IS_MUX_CONFIGURED) {
+                    return notifyUploadFailure('{{ __("تعذر رفع الفيديو: خدمة MUX غير مهيأة حالياً. لم يتم رفع الفيديو ولن يتم التحويل للرفع المحلي.") }}', file);
+                }
+
+                if (typeof UpChunk === 'undefined') {
+                    return notifyUploadFailure('{{ __("تعذر رفع الفيديو: تعذر تحميل مكتبة الرفع المباشر لخدمة MUX. لم يتم رفع الفيديو.") }}', file);
+                }
+
                 activeUploadEngine = 'mux';
                 console.log('[VIDEO_UPLOAD] Path chosen: MUX Direct Cloud Upload via UpChunk');
                 return startMuxDirectUpload(file, currentSession);
             }
 
-            activeUploadEngine = 'local';
-            console.warn('[VIDEO_UPLOAD] Path chosen: Fallback to Local Server Upload because:', {
-                isMuxConfigured: IS_MUX_CONFIGURED,
-                upchunkAvailable: typeof UpChunk !== 'undefined'
-            });
-
-            // Fallback: Local server chunked upload
-            return startLocalChunkedUpload(file, currentSession);
+            return notifyUploadFailure('{{ __("تعذر رفع الفيديو: خدمة الرفع المحددة غير مدعومة أو غير مهيأة. لم يتم رفع الفيديو.") }}', file);
         }
 
         /**
@@ -933,17 +1086,9 @@
                                 }
 
                                 clearInterval(poller);
-                                stopKeepAlive();
                                 const errorMsg = pollData.error || pollData.message || '{{ __("فشلت معالجة الفيديو في منصة MUX") }}';
                                 console.error('[VIDEO_UPLOAD MUX] Video processing failed on MUX:', errorMsg);
-                                processingBanner.classList.add('hidden');
-                                if (statusBadge) {
-                                    statusBadge.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300';
-                                }
-                                if (statusText) {
-                                    statusText.textContent = `فشل التحقق من الفيديو: ${errorMsg}`;
-                                }
-                                isUploading = false;
+                                notifyUploadFailure(`فشل التحقق من الفيديو على MUX: ${errorMsg}`, file);
                                 return;
                             }
 
@@ -974,13 +1119,13 @@
                                 }
                                 if (statusText) statusText.textContent = '{{ __("تمت معالجة وتشفير الفيديو بنجاح على MUX وهو جاهز للنشر") }}';
 
-                                // Set preview player
-                                const player = document.getElementById('preview-player');
-                                if (player && pollData.playback_id) {
-                                    const tokenQuery = pollData.playback_token ? `?token=${pollData.playback_token}` : '';
-                                    player.src = `https://stream.mux.com/${pollData.playback_id}.m3u8${tokenQuery}`;
-                                    player.load();
-                                }
+                                // Set preview player (use <mux-player> with signed tokens when available)
+                                renderCreatePreviewPlayer({
+                                    playbackId: pollData.playback_id,
+                                    playbackToken: pollData.playback_token,
+                                    storyboardToken: pollData.storyboard_token,
+                                    thumbnailToken: pollData.thumbnail_token
+                                });
 
                                 if (submitBtn) submitBtn.disabled = false;
                                 const bannerBtn = document.getElementById('btn-banner-submit');
@@ -1024,43 +1169,15 @@
                     if (sessionId !== uploadSessionId || activeUploadEngine !== 'mux') return;
                     console.error('[VIDEO_UPLOAD MUX] UpChunk upload error/aborted:', err);
 
-                    // Explicitly abort and clean up UpChunk so it stops all background network activity
-                    try {
-                        upload.abort();
-                    } catch (e) {}
-                    activeMuxUpload = null;
-
-                    if (statusText) {
-                        statusText.textContent = 'تعذر استكمال الرفع المباشر إلى MUX، جاري التحويل التلقائي للرفع المجزأ عبر خادم المنصة...';
-                    }
-                    if (statusBadge) {
-                        statusBadge.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-200 animate-pulse';
-                    }
-
-                    // Invalidate previous session and switch exclusively to local server engine
-                    isUploading = false;
-                    uploadSessionId++;
-                    activeUploadEngine = 'local';
-                    return startLocalChunkedUpload(file, uploadSessionId);
+                    const reason = err?.detail?.message || err?.message || '{{ __("تعذر استكمال الرفع المباشر إلى خدمة MUX.") }}';
+                    notifyUploadFailure(`فشل الرفع إلى خدمة MUX: ${reason}. لم يتم رفع الفيديو.`, file);
                 });
 
             } catch (err) {
                 if (sessionId !== uploadSessionId || activeUploadEngine !== 'mux') return;
                 console.error('[VIDEO_UPLOAD] MUX direct upload initialization failed:', err);
 
-                if (activeMuxUpload) {
-                    try { activeMuxUpload.abort(); } catch (e) {}
-                    activeMuxUpload = null;
-                }
-
-                if (statusText) {
-                    statusText.textContent = `تنبيه: تعذر الاتصال بـ MUX (${err.message})، جاري الرفع على السيرفر المحلي بدلاً من ذلك...`;
-                }
-
-                isUploading = false;
-                uploadSessionId++;
-                activeUploadEngine = 'local';
-                return startLocalChunkedUpload(file, uploadSessionId);
+                notifyUploadFailure(`تعذر الاتصال بخدمة MUX: ${err.message}. لم يتم رفع الفيديو.`, file);
             }
         }
 
@@ -1226,7 +1343,11 @@
 
                         if (!response.ok) {
                             const errorData = await response.json().catch(() => ({}));
-                            throw new Error(errorData.message || `HTTP ${response.status}`);
+                            const err = new Error(errorData.message || `HTTP ${response.status}`);
+                            if ([400, 401, 403, 404, 413, 422].includes(response.status)) {
+                                err.fatal = true;
+                            }
+                            throw err;
                         }
 
                         const result = await response.json();
@@ -1267,6 +1388,9 @@
                         }
 
                     } catch (err) {
+                        if (err.fatal) {
+                            return notifyUploadFailure(err.message, file);
+                        }
                         console.warn(`[VIDEO_UPLOAD] Chunk ${chunkIndex} connection dropped (attempt ${attempt}):`, err.message);
                         const retryDelay = Math.min(10000, 1000 * Math.pow(1.5, Math.min(attempt, 8)));
                         if (statusBadge) {
@@ -1346,32 +1470,16 @@
             if (fieldMuxUploadId) fieldMuxUploadId.value = '';
 
             // Play video preview
-            const player = document.getElementById('preview-player');
             const playerError = document.getElementById('preview-player-error');
             if (playerError) playerError.classList.add('hidden');
 
-            player.onerror = function() {
-                console.warn('Video preview error:', player.error);
-                if (playerError) playerError.classList.remove('hidden');
-            };
-
-            if (result.mux_playback_id) {
-                const streamUrl = result.playback_token 
-                    ? `https://stream.mux.com/${result.mux_playback_id}.m3u8?token=${result.playback_token}`
-                    : `https://stream.mux.com/${result.mux_playback_id}.m3u8`;
-                if (window.Hls && Hls.isSupported()) {
-                    const hls = new Hls();
-                    hls.loadSource(streamUrl);
-                    hls.attachMedia(player);
-                } else {
-                    player.src = streamUrl;
-                    player.load();
-                }
-            } else if (playUrl) {
-                player.src = playUrl;
-                player.load();
-                player.play().catch(() => {});
-            }
+            renderCreatePreviewPlayer({
+                playbackId: result.mux_playback_id,
+                playbackToken: result.playback_token,
+                storyboardToken: result.storyboard_token,
+                thumbnailToken: result.thumbnail_token,
+                playUrl: playUrl
+            });
 
             const submitBtn = document.getElementById('btn-submit-lesson');
             if (submitBtn) submitBtn.disabled = false;

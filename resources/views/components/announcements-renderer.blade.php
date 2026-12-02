@@ -22,6 +22,9 @@
 
     // Active top banners
     $bannerItems = $eligibleAnnouncements->where('display_mode', 'banner');
+
+    $muxTokenService = app(\App\Services\Video\MuxTokenService::class);
+    $isMuxSigningConfigured = $muxTokenService->isConfigured();
 @endphp
 
 <div
@@ -204,9 +207,25 @@
                                 allowfullscreen
                             ></iframe>
                         @elseif($forcedItem->video_type === 'mux' && $forcedItem->video_mux_playback_id)
+                            @php
+                                $forcedPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($forcedItem->video_mux_playback_id) ?? '') : '';
+                                $forcedStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($forcedItem->video_mux_playback_id) ?? '') : '';
+                                $forcedThumbnailToken = $isMuxSigningConfigured ? ($muxTokenService->generateThumbnailToken($forcedItem->video_mux_playback_id) ?? '') : '';
+                            @endphp
                             <mux-player
                                 playback-id="{{ $forcedItem->video_mux_playback_id }}"
+                                @if(!empty($forcedPlaybackToken))
+                                    playback-token="{{ $forcedPlaybackToken }}"
+                                @endif
+                                @if(!empty($forcedStoryboardToken))
+                                    storyboard-token="{{ $forcedStoryboardToken }}"
+                                @endif
+                                @if(!empty($forcedThumbnailToken))
+                                    thumbnail-token="{{ $forcedThumbnailToken }}"
+                                @endif
                                 metadata-video-title="{{ $forcedItem->title }}"
+                                disable-picture-in-picture="true"
+                                controlslist="nodownload noplaybackrate"
                                 class="w-full h-full"
                                 controls
                             ></mux-player>
@@ -329,9 +348,25 @@
                                 allowfullscreen
                             ></iframe>
                         @elseif($popupItem->video_type === 'mux' && $popupItem->video_mux_playback_id)
+                            @php
+                                $popupPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($popupItem->video_mux_playback_id) ?? '') : '';
+                                $popupStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($popupItem->video_mux_playback_id) ?? '') : '';
+                                $popupThumbnailToken = $isMuxSigningConfigured ? ($muxTokenService->generateThumbnailToken($popupItem->video_mux_playback_id) ?? '') : '';
+                            @endphp
                             <mux-player
                                 playback-id="{{ $popupItem->video_mux_playback_id }}"
+                                @if(!empty($popupPlaybackToken))
+                                    playback-token="{{ $popupPlaybackToken }}"
+                                @endif
+                                @if(!empty($popupStoryboardToken))
+                                    storyboard-token="{{ $popupStoryboardToken }}"
+                                @endif
+                                @if(!empty($popupThumbnailToken))
+                                    thumbnail-token="{{ $popupThumbnailToken }}"
+                                @endif
                                 metadata-video-title="{{ $popupItem->title }}"
+                                disable-picture-in-picture="true"
+                                controlslist="nodownload noplaybackrate"
                                 class="w-full h-full"
                                 controls
                             ></mux-player>

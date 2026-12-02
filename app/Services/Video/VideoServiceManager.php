@@ -47,21 +47,11 @@ class VideoServiceManager extends Manager
     }
 
     /**
-     * Get the currently active driver (falling back to 'local' if default is not configured).
+     * Get the configured default video driver without falling back to local storage.
      */
     public function getActiveDriver(): VideoDriverInterface
     {
-        $defaultName = $this->getDefaultDriver();
-        $driver = $this->driver($defaultName);
-
-        if ($driver->isConfigured()) {
-            return $driver;
-        }
-
-        Log::info("[VIDEO_MANAGER] Default driver [{$defaultName}] is not configured, falling back to local server driver.");
-
-        // Automatic fallback to local server driver if default driver (e.g. MUX) is not configured
-        return $this->driver('local');
+        return $this->driver($this->getDefaultDriver());
     }
 
     /**
@@ -89,7 +79,7 @@ class VideoServiceManager extends Manager
     }
 
     /**
-     * Handle video upload with automatic resilient fallback to local server.
+     * Handle video upload using the configured or preferred driver without falling back to local storage.
      *
      * @return array{
      *     video_source: string,
@@ -101,6 +91,8 @@ class VideoServiceManager extends Manager
      *     status: string,
      *     driver_used: string
      * }
+     *
+     * @throws \RuntimeException
      */
     public function handleVideoUpload(UploadedFile $file, ?string $preferredDriver = null): array
     {
@@ -116,27 +108,35 @@ class VideoServiceManager extends Manager
             'target_is_configured' => $targetDriver->isConfigured(),
         ]);
 
-        // 1. Try preferred driver if configured
-        if ($targetDriver->isConfigured()) {
-            try {
-                $result = $targetDriver->handleUpload($file);
-                if (! empty($result['video_url']) || ! empty($result['mux_playback_id']) || ! empty($result['mux_upload_id']) || ! empty($result['mux_asset_id'])) {
-                    $result['driver_used'] = $targetDriver->name();
-                    Log::info('[VIDEO_MANAGER] handleVideoUpload succeeded using '.$targetDriver->name(), $result);
+        if (! $targetDriver->isConfigured()) {
+            Log::error("[VIDEO_MANAGER] Video driver [{$targetDriver->name()}] is not configured; upload aborted without local fallback.");
 
-                    return $result;
-                }
-            } catch (\Throwable $e) {
-                Log::warning("[VIDEO_MANAGER] Video driver [{$targetDriver->name()}] upload failed, executing fallback to local server storage: {$e->getMessage()}");
-            }
+            throw new \RuntimeException(__('فشل رفع الفيديو: خدمة الرفع (:service) غير مهيأة حالياً. لم يتم رفع الفيديو.', [
+                'service' => $targetDriver->title(),
+            ]));
         }
 
-        // 2. Guaranteed fallback to local server storage
-        Log::info('[VIDEO_MANAGER] Falling back to local server storage driver');
-        $localDriver = $this->driver('local');
-        $result = $localDriver->handleUpload($file);
-        $result['driver_used'] = 'local';
-        Log::info('[VIDEO_MANAGER] Local storage upload completed', $result);
+        try {
+            $result = $targetDriver->handleUpload($file);
+        } catch (\Throwable $e) {
+            Log::error("[VIDEO_MANAGER] Video driver [{$targetDriver->name()}] upload failed: {$e->getMessage()}");
+
+            throw new \RuntimeException(__('فشل رفع الفيديو عبر خدمة (:service): :error', [
+                'service' => $targetDriver->title(),
+                'error' => $e->getMessage(),
+            ]), 0, $e);
+        }
+
+        if (empty($result['video_url']) && empty($result['mux_playback_id']) && empty($result['mux_upload_id']) && empty($result['mux_asset_id'])) {
+            Log::error("[VIDEO_MANAGER] Video driver [{$targetDriver->name()}] returned an empty upload result.");
+
+            throw new \RuntimeException(__('فشل رفع الفيديو عبر خدمة (:service): لم يتم استلام رابط أو معرف الفيديو.', [
+                'service' => $targetDriver->title(),
+            ]));
+        }
+
+        $result['driver_used'] = $targetDriver->name();
+        Log::info('[VIDEO_MANAGER] handleVideoUpload succeeded using '.$targetDriver->name(), $result);
 
         return $result;
     }

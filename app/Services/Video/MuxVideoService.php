@@ -112,7 +112,7 @@ class MuxVideoService
     }
 
     /**
-     * Handle video file upload with automatic fallback to local server.
+     * Handle video file upload via MUX without falling back to local storage.
      *
      * @return array{
      *     video_source: string,
@@ -121,10 +121,12 @@ class MuxVideoService
      *     mux_asset_id: string|null,
      *     mux_upload_id: string|null
      * }
+     *
+     * @throws \RuntimeException
      */
     public function handleVideoUpload(UploadedFile $file): array
     {
-        return $this->manager->handleVideoUpload($file);
+        return $this->manager->handleVideoUpload($file, 'mux');
     }
 
     /**

@@ -536,8 +536,8 @@ class MuxDriver implements VideoDriverInterface
             ];
         }
 
-        // Check if raw Mux Playback ID (alphanumeric string between 16 and 64 characters)
-        if (preg_match('/^[a-zA-Z0-9]{16,64}$/', $trimmed)) {
+        // Check if raw Mux Playback ID (alphanumeric/hyphen/underscore string between 16 and 64 characters)
+        if (preg_match('/^[a-zA-Z0-9_-]{16,64}$/', $trimmed)) {
             return [
                 'video_source' => 'mux',
                 'video_url' => "https://stream.mux.com/{$trimmed}.m3u8",

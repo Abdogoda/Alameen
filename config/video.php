@@ -11,7 +11,7 @@ return [
     |
     | Supported drivers: "mux", "local", "bunny"
     | If the default driver (e.g. mux) is not configured or fails,
-    | the manager automatically falls back to "local" server storage.
+    | the upload fails and notifies the user without falling back to local storage.
     |
     */
     'default' => env('VIDEO_DRIVER', 'mux'),

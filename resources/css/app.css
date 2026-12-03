@@ -543,23 +543,30 @@ html.dark .text-white {
     color: #FFFFFF !important;
 }
 
-/* Ensure review modal trigger button retains high-contrast text */
+/* Ensure white-surface trigger buttons inside dark containers retain high-contrast text */
 #open-review-modal-btn,
-#open-review-modal-btn * {
+#open-review-modal-btn *,
+#bulk-settings-btn,
+#bulk-settings-btn * {
     color: #012383 !important;
 }
 
 #open-review-modal-btn:hover,
-#open-review-modal-btn:hover * {
+#open-review-modal-btn:hover *,
+#bulk-settings-btn:hover,
+#bulk-settings-btn:hover * {
     color: #0B2A8F !important;
 }
 
-html.dark #open-review-modal-btn {
+html.dark #open-review-modal-btn,
+html.dark #bulk-settings-btn {
     background-color: #1E293B !important;
 }
 
 html.dark #open-review-modal-btn,
-html.dark #open-review-modal-btn * {
+html.dark #open-review-modal-btn *,
+html.dark #bulk-settings-btn,
+html.dark #bulk-settings-btn * {
     color: #93C5FD !important;
 }
 

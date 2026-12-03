@@ -65,7 +65,7 @@
                   </div>
                   <button
                     type="button"
-                    onclick="document.getElementById('modal-upload-receipt').classList.remove('hidden')"
+                    onclick="openModal('modal-upload-receipt')"
                     class="text-xs font-bold text-slate-500 hover:text-[#012383] dark:text-slate-400 dark:hover:text-white underline cursor-pointer"
                   >
                     {{ __('إعادة الرفع أو التعديل') }}
@@ -74,7 +74,7 @@
               @else
                 <button
                   type="button"
-                  onclick="document.getElementById('modal-upload-receipt').classList.remove('hidden')"
+                  onclick="openModal('modal-upload-receipt')"
                   class="bg-emerald-600 hover:bg-emerald-700 rounded-xl h-[46px] px-6 flex items-center justify-center text-white font-['Cairo'] font-bold text-[14px] shadow-sm hover:shadow transition-all shrink-0 w-full sm:w-auto cursor-pointer"
                 >
                   {{ __('💳 سداد وتفعيل الاشتراك بالإيصال') }}
@@ -496,7 +496,7 @@
               </div>
 
               <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#DEE8F7] dark:border-slate-800">
-                <button type="button" onclick="document.getElementById('modal-upload-receipt').classList.add('hidden')" class="px-4 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold transition-colors cursor-pointer">{{ __('إلغاء') }}</button>
+                <button type="button" onclick="closeModal('modal-upload-receipt')" class="px-4 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold transition-colors cursor-pointer">{{ __('إلغاء') }}</button>
                 <button type="submit" class="px-6 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs transition-colors cursor-pointer">{{ __('تأكيد ورفع الإيصال') }}</button>
               </div>
             </form>

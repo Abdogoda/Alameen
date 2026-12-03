@@ -404,10 +404,11 @@
             {{-- Bulk Settings Button --}}
             <button 
                 type="button" 
+                id="bulk-settings-btn"
                 onclick="openBulkVideoSettingsModal()" 
-                class="px-3 py-1.5 rounded-xl bg-white text-[#012383] hover:bg-blue-50 font-extrabold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                class="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 !text-[#012383] dark:!text-[#93C5FD] hover:bg-blue-50 dark:hover:bg-slate-700 font-extrabold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
             >
-                <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
                 <span>{{ __('إعدادات المحدد') }}</span>
             </button>
 
@@ -1347,6 +1348,30 @@
             background-color: #2563eb !important;
             color: #ffffff !important;
             border-color: #2563eb !important;
+        }
+        #bulk-settings-btn {
+            background-color: #ffffff !important;
+            color: #012383 !important;
+        }
+        #bulk-settings-btn svg,
+        #bulk-settings-btn span {
+            color: #012383 !important;
+        }
+        #bulk-settings-btn:hover {
+            background-color: #eff6ff !important;
+            color: #0B2A8F !important;
+        }
+        #bulk-settings-btn:hover svg,
+        #bulk-settings-btn:hover span {
+            color: #0B2A8F !important;
+        }
+        html.dark #bulk-settings-btn {
+            background-color: #1e293b !important;
+            color: #93c5fd !important;
+        }
+        html.dark #bulk-settings-btn svg,
+        html.dark #bulk-settings-btn span {
+            color: #93c5fd !important;
         }
     </style>
 <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player"></script>

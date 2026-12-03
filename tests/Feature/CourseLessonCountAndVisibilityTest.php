@@ -92,6 +92,9 @@ class CourseLessonCountAndVisibilityTest extends TestCase
         $response->assertSee('درس داخل المستوى');
         $response->assertSee('درس بدون مستوى');
         $response->assertSee('دروس عامة غير مرتبطة بمستوى');
+        $response->assertSee('id="bulk-settings-btn"', false);
+        $response->assertSee('!text-[#012383]', false);
+        $response->assertSee('إعدادات المحدد');
     }
 
     public function test_student_lesson_sidebar_displays_both_level_and_standalone_lessons(): void
@@ -190,5 +193,10 @@ class CourseLessonCountAndVisibilityTest extends TestCase
         $dashboard->assertViewHas('stats', fn (array $stats): bool => $stats['total_enrolled'] === 0 && $stats['total_lessons'] === 0);
         $dashboard->assertDontSee('٢٠ محاضرة تدريبية');
         $dashboard->assertSee('لم تسجّل في أي دورة تدريبية بعد');
+
+        $details = $this->actingAs($student)->get(route('courses.show', $this->course->slug));
+        $details->assertOk();
+        $details->assertSee("openModal('modal-upload-receipt')", false);
+        $details->assertDontSee("classList.remove('hidden')", false);
     }
 }

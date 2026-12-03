@@ -84,4 +84,38 @@ class LocalizationTest extends TestCase
         $this->assertIsArray($decoded, 'lang/en.json must be valid JSON');
         $this->assertGreaterThan(100, count($decoded), 'lang/en.json should contain at least 100 translation keys');
     }
+
+    public function test_verify_email_page_renders_all_strings_in_english_when_locale_is_en(): void
+    {
+        $user = User::factory()->unverified()->create([
+            'status' => 'active',
+            'locale' => 'en',
+        ]);
+
+        $response = $this->actingAs($user)
+            ->withSession(['locale' => 'en'])
+            ->get(route('verification.notice'));
+
+        $response->assertOk();
+        $response->assertSee('Email confirmation');
+        $response->assertSee('Confirm Account');
+        $response->assertSee("Didn't receive the code? Resend");
+        $response->assertDontSee('تأكيد الحساب');
+        $response->assertDontSee('لم يصلك الرمز؟ إعادة إرسال');
+    }
+
+    public function test_two_factor_security_modal_strings_translate_to_arabic_when_locale_is_ar(): void
+    {
+        app()->setLocale('ar');
+
+        $this->assertEquals('تفعيل المصادقة الثنائية', __('Enable two-factor authentication'));
+        $this->assertEquals(
+            'لإتمام تفعيل المصادقة الثنائية، امسح رمز الاستجابة السريعة (QR) أو أدخل مفتاح الإعداد في تطبيق المصادقة الخاص بك.',
+            __('To finish enabling two-factor authentication, scan the QR code or enter the setup key in your authenticator app.')
+        );
+        $this->assertEquals('متابعة', __('Continue'));
+        $this->assertEquals('التحقق من رمز المصادقة', __('Verify authentication code'));
+        $this->assertEquals('تم تفعيل المصادقة الثنائية', __('Two-factor authentication enabled'));
+        $this->assertEquals('تم تحديث كلمة المرور بنجاح.', __('Password updated.'));
+    }
 }

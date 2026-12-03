@@ -2252,3 +2252,23 @@ html[data-scroll-progress-enabled="false"] #alameen-scroll-progress {
         opacity: 1 !important;
     }
 }
+
+/* Disable video captions / subtitles and hide CC toggle button across all players */
+mux-player {
+    --captions-button: none !important;
+}
+
+mux-player::part(captions button),
+mux-player::part(captions-button) {
+    display: none !important;
+    pointer-events: none !important;
+}
+
+video::cue,
+mux-player::cue {
+    display: none !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    color: transparent !important;
+    background: transparent !important;
+}

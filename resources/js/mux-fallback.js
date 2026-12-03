@@ -41,9 +41,78 @@ function retryMuxPlayerWithoutTokens(player) {
     });
 }
 
+function disableTextTracks(mediaEl) {
+    if (!mediaEl || !mediaEl.textTracks) return;
+    try {
+        for (let i = 0; i < mediaEl.textTracks.length; i++) {
+            const track = mediaEl.textTracks[i];
+            if (track && track.mode !== 'disabled') {
+                track.mode = 'disabled';
+            }
+        }
+    } catch {}
+}
+
+function bindCaptionsDisabler(mediaEl) {
+    if (!mediaEl || !(mediaEl instanceof HTMLElement)) return;
+    if (mediaEl.dataset.captionsDisabledBound === 'true') return;
+    mediaEl.dataset.captionsDisabledBound = 'true';
+
+    disableTextTracks(mediaEl);
+
+    if (mediaEl.textTracks && typeof mediaEl.textTracks.addEventListener === 'function') {
+        mediaEl.textTracks.addEventListener('addtrack', () => disableTextTracks(mediaEl));
+        mediaEl.textTracks.addEventListener('change', () => disableTextTracks(mediaEl));
+    }
+
+    ['loadedmetadata', 'loadeddata', 'play', 'playing'].forEach((evt) => {
+        mediaEl.addEventListener(evt, () => disableTextTracks(mediaEl));
+    });
+}
+
+function disableMuxCaptions(player) {
+    if (!player || !(player instanceof HTMLElement)) return;
+
+    try {
+        player.defaultShowCaptions = false;
+    } catch {}
+
+    bindCaptionsDisabler(player);
+
+    if (window.customElements?.whenDefined) {
+        window.customElements.whenDefined('mux-player').then(() => {
+            if (!document.contains(player)) return;
+            try {
+                player.defaultShowCaptions = false;
+            } catch {}
+
+            const innerMedia = player.media || player.shadowRoot?.querySelector('mux-video, video');
+            if (innerMedia) {
+                bindCaptionsDisabler(innerMedia);
+            }
+
+            if (player.shadowRoot) {
+                player.shadowRoot.querySelectorAll('media-captions-button, [part*="captions"]').forEach((el) => {
+                    el.style.display = 'none';
+                });
+            }
+        }).catch(() => {});
+    }
+}
+
 function attachMuxFallback(player) {
     if (!player || !(player instanceof HTMLElement)) return;
-    if (player.tagName.toLowerCase() !== 'mux-player') return;
+    const tag = player.tagName.toLowerCase();
+
+    if (tag === 'video') {
+        bindCaptionsDisabler(player);
+        return;
+    }
+
+    if (tag !== 'mux-player') return;
+
+    disableMuxCaptions(player);
+
     if (player.id === 'alameen-mux-player') return;
     if (player.dataset.muxFallbackBound === 'true') return;
 
@@ -80,7 +149,7 @@ function attachMuxFallback(player) {
 
 function scanMuxPlayers(root = document) {
     if (!root || typeof root.querySelectorAll !== 'function') return;
-    root.querySelectorAll('mux-player').forEach(attachMuxFallback);
+    root.querySelectorAll('mux-player, video').forEach(attachMuxFallback);
 }
 
 export function initMuxFallback() {
@@ -107,7 +176,8 @@ export function initMuxFallback() {
             for (const mutation of mutations) {
                 for (const node of mutation.addedNodes) {
                     if (!(node instanceof HTMLElement)) continue;
-                    if (node.tagName.toLowerCase() === 'mux-player') {
+                    const tag = node.tagName.toLowerCase();
+                    if (tag === 'mux-player' || tag === 'video') {
                         attachMuxFallback(node);
                     } else if (node.querySelectorAll) {
                         scanMuxPlayers(node);

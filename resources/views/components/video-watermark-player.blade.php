@@ -81,10 +81,15 @@
                 visibility: hidden !important;
             }
         }
-        /* Hide Cast, AirPlay, and PiP buttons in MUX Player shadow DOM to prevent external detachment */
+        /* Hide Cast, AirPlay, PiP, and Captions buttons in MUX Player shadow DOM */
+        mux-player {
+            --captions-button: none !important;
+        }
         mux-player::part(pip-button),
         mux-player::part(cast-button),
-        mux-player::part(airplay-button) {
+        mux-player::part(airplay-button),
+        mux-player::part(captions button),
+        mux-player::part(captions-button) {
             display: none !important;
             pointer-events: none !important;
         }
@@ -174,7 +179,7 @@
             $ytId = $ytMatches[1] ?? '';
         @endphp
         <iframe 
-            src="https://www.youtube.com/embed/{{ $ytId }}?modestbranding=1&rel=0&showinfo=0&controls=1&disablekb=1&fs=0" 
+            src="https://www.youtube.com/embed/{{ $ytId }}?modestbranding=1&rel=0&showinfo=0&controls=1&disablekb=1&fs=0&cc_load_policy=0" 
             loading="lazy" 
             class="w-full h-full border-0 absolute inset-0 z-10" 
             allow="accelerometer;gyroscope;autoplay;encrypted-media;" 

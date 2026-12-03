@@ -214,7 +214,7 @@ class Announcement extends Model
 
         // YouTube Watch URL or Short URL
         if (preg_match('/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/ ]{11})/i', $url, $matches)) {
-            return 'https://www.youtube-nocookie.com/embed/'.$matches[1].'?autoplay=0&rel=0';
+            return 'https://www.youtube-nocookie.com/embed/'.$matches[1].'?autoplay=0&rel=0&cc_load_policy=0';
         }
 
         // Vimeo URL

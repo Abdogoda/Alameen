@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Video;
 
 use App\Services\Cms\SettingsService;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class MuxTokenService
@@ -21,6 +23,48 @@ class MuxTokenService
     public function isConfigured(): bool
     {
         return ! empty($this->getSigningKeyId()) && ! empty($this->getSigningPrivateKey());
+    }
+
+    /**
+     * Determine whether a Mux playback ID requires signed JWT tokens.
+     * Probes Mux's HLS endpoint once (cached) so public playback IDs never receive ?token= (which causes HTTP 400).
+     */
+    public function shouldSignPlaybackId(string $playbackId, bool $defaultIfUnknown = true): bool
+    {
+        $playbackId = trim($playbackId);
+        if ($playbackId === '' || ! $this->isConfigured()) {
+            return false;
+        }
+
+        $cacheKey = 'mux_requires_token_'.md5($playbackId);
+        $cached = Cache::get($cacheKey);
+        if (is_bool($cached)) {
+            return $cached;
+        }
+
+        try {
+            $response = Http::timeout(2)->head("https://stream.mux.com/{$playbackId}.m3u8");
+            $status = $response->status();
+
+            if ($status === 200) {
+                Cache::put($cacheKey, false, now()->addMinutes(30));
+
+                return false;
+            }
+
+            if ($status === 403) {
+                Cache::put($cacheKey, true, now()->addMinutes(30));
+
+                return true;
+            }
+        } catch (\Throwable $e) {
+            Log::debug('MUX playback policy probe failed, using default.', [
+                'playback_id' => $playbackId,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return $defaultIfUnknown;
     }
 
     /**

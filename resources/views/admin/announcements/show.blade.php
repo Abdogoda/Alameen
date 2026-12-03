@@ -109,18 +109,20 @@
                     <div class="w-full aspect-video rounded-xl overflow-hidden bg-black flex items-center justify-center relative">
                         @if($useMuxPlayer)
                             @php
+                                $resolvedPlaybackId = \App\Models\Announcement::extractMuxPlaybackId($announcement->video_mux_playback_id) ?? $announcement->video_mux_playback_id;
                                 $muxTokenService = app(\App\Services\Video\MuxTokenService::class);
                                 $muxDriver = app(\App\Services\Video\Drivers\MuxDriver::class);
-                                $isMuxSigningConfigured = $muxTokenService->isConfigured() && ! in_array('public', $muxDriver->getPlaybackPolicy(), true);
-                                $previewPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($announcement->video_mux_playback_id) ?? '') : '';
-                                $previewStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($announcement->video_mux_playback_id) ?? '') : '';
-                                $previewThumbnailToken = $isMuxSigningConfigured ? ($muxTokenService->generateThumbnailToken($announcement->video_mux_playback_id) ?? '') : '';
+                                $defaultSigned = ! in_array('public', $muxDriver->getPlaybackPolicy(), true);
+                                $isMuxSigningConfigured = $muxTokenService->shouldSignPlaybackId($resolvedPlaybackId, $defaultSigned);
+                                $previewPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($resolvedPlaybackId) ?? '') : '';
+                                $previewStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($resolvedPlaybackId) ?? '') : '';
+                                $previewThumbnailToken = $isMuxSigningConfigured ? ($muxTokenService->generateThumbnailToken($resolvedPlaybackId) ?? '') : '';
                             @endphp
                             @once
                                 <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player"></script>
                             @endonce
                             <mux-player
-                                playback-id="{{ $announcement->video_mux_playback_id }}"
+                                playback-id="{{ $resolvedPlaybackId }}"
                                 @if(!empty($previewPlaybackToken))
                                     playback-token="{{ $previewPlaybackToken }}"
                                 @endif

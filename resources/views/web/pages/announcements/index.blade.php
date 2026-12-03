@@ -119,13 +119,15 @@
                                             $itemMuxPlaybackToken = null;
                                             $itemMuxStoryboardToken = null;
                                             $itemMuxThumbnailToken = null;
-                                            if (!empty($item->video_mux_playback_id)) {
+                                            $itemPlaybackId = \App\Models\Announcement::extractMuxPlaybackId($item->video_mux_playback_id) ?? $item->video_mux_playback_id;
+                                            if (!empty($itemPlaybackId)) {
                                                 $muxTokenService = app(\App\Services\Video\MuxTokenService::class);
                                                 $muxDriver = app(\App\Services\Video\Drivers\MuxDriver::class);
-                                                if ($muxTokenService->isConfigured() && ! in_array('public', $muxDriver->getPlaybackPolicy(), true)) {
-                                                    $itemMuxPlaybackToken = $muxTokenService->generatePlaybackToken($item->video_mux_playback_id);
-                                                    $itemMuxStoryboardToken = $muxTokenService->generateStoryboardToken($item->video_mux_playback_id);
-                                                    $itemMuxThumbnailToken = $muxTokenService->generateThumbnailToken($item->video_mux_playback_id);
+                                                $defaultSigned = ! in_array('public', $muxDriver->getPlaybackPolicy(), true);
+                                                if ($muxTokenService->shouldSignPlaybackId($itemPlaybackId, $defaultSigned)) {
+                                                    $itemMuxPlaybackToken = $muxTokenService->generatePlaybackToken($itemPlaybackId);
+                                                    $itemMuxStoryboardToken = $muxTokenService->generateStoryboardToken($itemPlaybackId);
+                                                    $itemMuxThumbnailToken = $muxTokenService->generateThumbnailToken($itemPlaybackId);
                                                 }
                                             }
                                         @endphp
@@ -138,7 +140,7 @@
                                                 'video_type' => $item->video_type,
                                                 'embed_url' => ($item->video_type === 'youtube' || $item->video_type === 'vimeo') ? $item->video_embed_url : null,
                                                 'video_url' => $item->video_url,
-                                                'mux_playback_id' => $item->video_mux_playback_id,
+                                                'mux_playback_id' => $itemPlaybackId,
                                                 'mux_playback_token' => $itemMuxPlaybackToken,
                                                 'mux_storyboard_token' => $itemMuxStoryboardToken,
                                                 'mux_thumbnail_token' => $itemMuxThumbnailToken,

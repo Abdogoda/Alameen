@@ -172,6 +172,27 @@ class Announcement extends Model
     }
 
     /**
+     * Extract raw Mux Playback ID from a plain ID, player.mux.com URL, stream.mux.com URL, or <iframe> snippet.
+     */
+    public static function extractMuxPlaybackId(?string $input): ?string
+    {
+        if ($input === null) {
+            return null;
+        }
+
+        $trimmed = trim($input);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (preg_match('#(?:player|stream)\.mux\.com/([a-zA-Z0-9_-]+)#i', $trimmed, $matches)) {
+            return $matches[1];
+        }
+
+        return $trimmed;
+    }
+
+    /**
      * Check if announcement has a playable video.
      */
     public function getHasVideoAttribute(): bool

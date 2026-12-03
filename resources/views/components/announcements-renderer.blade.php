@@ -25,7 +25,7 @@
 
     $muxTokenService = app(\App\Services\Video\MuxTokenService::class);
     $muxDriver = app(\App\Services\Video\Drivers\MuxDriver::class);
-    $isMuxSigningConfigured = $muxTokenService->isConfigured() && ! in_array('public', $muxDriver->getPlaybackPolicy(), true);
+    $defaultMuxSigned = ! in_array('public', $muxDriver->getPlaybackPolicy(), true);
 @endphp
 
 <div
@@ -212,12 +212,14 @@
                                 <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player"></script>
                             @endonce
                             @php
-                                $forcedPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($forcedItem->video_mux_playback_id) ?? '') : '';
-                                $forcedStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($forcedItem->video_mux_playback_id) ?? '') : '';
-                                $forcedThumbnailToken = $isMuxSigningConfigured ? ($muxTokenService->generateThumbnailToken($forcedItem->video_mux_playback_id) ?? '') : '';
+                                $forcedPlaybackId = \App\Models\Announcement::extractMuxPlaybackId($forcedItem->video_mux_playback_id) ?? $forcedItem->video_mux_playback_id;
+                                $signForced = $muxTokenService->shouldSignPlaybackId($forcedPlaybackId, $defaultMuxSigned);
+                                $forcedPlaybackToken = $signForced ? ($muxTokenService->generatePlaybackToken($forcedPlaybackId) ?? '') : '';
+                                $forcedStoryboardToken = $signForced ? ($muxTokenService->generateStoryboardToken($forcedPlaybackId) ?? '') : '';
+                                $forcedThumbnailToken = $signForced ? ($muxTokenService->generateThumbnailToken($forcedPlaybackId) ?? '') : '';
                             @endphp
                             <mux-player
-                                playback-id="{{ $forcedItem->video_mux_playback_id }}"
+                                playback-id="{{ $forcedPlaybackId }}"
                                 @if(!empty($forcedPlaybackToken))
                                     playback-token="{{ $forcedPlaybackToken }}"
                                 @endif
@@ -357,12 +359,14 @@
                                 <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player"></script>
                             @endonce
                             @php
-                                $popupPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($popupItem->video_mux_playback_id) ?? '') : '';
-                                $popupStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($popupItem->video_mux_playback_id) ?? '') : '';
-                                $popupThumbnailToken = $isMuxSigningConfigured ? ($muxTokenService->generateThumbnailToken($popupItem->video_mux_playback_id) ?? '') : '';
+                                $popupPlaybackId = \App\Models\Announcement::extractMuxPlaybackId($popupItem->video_mux_playback_id) ?? $popupItem->video_mux_playback_id;
+                                $signPopup = $muxTokenService->shouldSignPlaybackId($popupPlaybackId, $defaultMuxSigned);
+                                $popupPlaybackToken = $signPopup ? ($muxTokenService->generatePlaybackToken($popupPlaybackId) ?? '') : '';
+                                $popupStoryboardToken = $signPopup ? ($muxTokenService->generateStoryboardToken($popupPlaybackId) ?? '') : '';
+                                $popupThumbnailToken = $signPopup ? ($muxTokenService->generateThumbnailToken($popupPlaybackId) ?? '') : '';
                             @endphp
                             <mux-player
-                                playback-id="{{ $popupItem->video_mux_playback_id }}"
+                                playback-id="{{ $popupPlaybackId }}"
                                 @if(!empty($popupPlaybackToken))
                                     playback-token="{{ $popupPlaybackToken }}"
                                 @endif

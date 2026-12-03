@@ -53,6 +53,26 @@ function attachMuxFallback(player) {
         retryMuxPlayerWithoutTokens(player);
     });
 
+    // Also inspect internal media/shadow elements once custom element upgrades
+    if (window.customElements?.whenDefined) {
+        window.customElements.whenDefined('mux-player').then(() => {
+            if (!document.contains(player)) return;
+            if (player.error) {
+                retryMuxPlayerWithoutTokens(player);
+                return;
+            }
+            const innerVideo = player.media || player.shadowRoot?.querySelector('mux-video, video');
+            if (innerVideo) {
+                innerVideo.addEventListener('error', () => {
+                    retryMuxPlayerWithoutTokens(player);
+                });
+                if (innerVideo.error) {
+                    retryMuxPlayerWithoutTokens(player);
+                }
+            }
+        }).catch(() => {});
+    }
+
     if (player.error) {
         retryMuxPlayerWithoutTokens(player);
     }

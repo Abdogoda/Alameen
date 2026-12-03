@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\Announcement;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreAnnouncementRequest extends FormRequest
@@ -11,6 +12,15 @@ class StoreAnnouncementRequest extends FormRequest
     public function authorize(): bool
     {
         return auth('admin')->check() && auth('admin')->user()->hasPermission('announcements.manage');
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->filled('video_mux_playback_id')) {
+            $this->merge([
+                'video_mux_playback_id' => Announcement::extractMuxPlaybackId((string) $this->input('video_mux_playback_id')),
+            ]);
+        }
     }
 
     /**
@@ -31,7 +41,7 @@ class StoreAnnouncementRequest extends FormRequest
             // Video details
             'video_type' => ['nullable', 'string', 'in:url,upload,youtube,vimeo,mux'],
             'video_url' => ['nullable', 'string'],
-            'video_mux_playback_id' => ['nullable', 'string', 'max:255'],
+            'video_mux_playback_id' => ['nullable', 'string', 'max:1000'],
             'video_file' => ['nullable', 'file', 'mimes:mp4,mov,ogg,qt,webm', 'max:102400'], // max 100MB
             'thumbnail_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,svg', 'max:5120'],
             'thumbnail_url' => ['nullable', 'string', 'max:1000'],

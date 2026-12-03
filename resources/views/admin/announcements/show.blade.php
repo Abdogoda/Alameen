@@ -97,15 +97,62 @@
                     </div>
                 </div>
 
-                {{-- Video Mock --}}
+                {{-- Video Player Preview --}}
                 @if($announcement->has_video)
-                    <div class="w-full aspect-video rounded-xl overflow-hidden bg-black flex items-center justify-center">
-                        @if($announcement->video_embed_url && str_contains($announcement->video_embed_url, 'youtube'))
-                            <iframe src="{{ $announcement->video_embed_url }}" class="w-full h-full border-0" allowfullscreen></iframe>
+                    @php
+                        $isEmbedVideo = $announcement->video_type === 'youtube'
+                            || $announcement->video_type === 'vimeo'
+                            || ($announcement->video_embed_url && (str_contains($announcement->video_embed_url, 'youtube') || str_contains($announcement->video_embed_url, 'vimeo')));
+                        $useMuxPlayer = !empty($announcement->video_mux_playback_id)
+                            && ($announcement->video_type === 'mux' || (!$isEmbedVideo && empty($announcement->video_url)));
+                    @endphp
+                    <div class="w-full aspect-video rounded-xl overflow-hidden bg-black flex items-center justify-center relative">
+                        @if($useMuxPlayer)
+                            @php
+                                $muxTokenService = app(\App\Services\Video\MuxTokenService::class);
+                                $isMuxSigningConfigured = $muxTokenService->isConfigured();
+                                $previewPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($announcement->video_mux_playback_id) ?? '') : '';
+                                $previewStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($announcement->video_mux_playback_id) ?? '') : '';
+                                $previewThumbnailToken = $isMuxSigningConfigured ? ($muxTokenService->generateThumbnailToken($announcement->video_mux_playback_id) ?? '') : '';
+                            @endphp
+                            @once
+                                <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player"></script>
+                            @endonce
+                            <mux-player
+                                playback-id="{{ $announcement->video_mux_playback_id }}"
+                                @if(!empty($previewPlaybackToken))
+                                    playback-token="{{ $previewPlaybackToken }}"
+                                @endif
+                                @if(!empty($previewStoryboardToken))
+                                    storyboard-token="{{ $previewStoryboardToken }}"
+                                @endif
+                                @if(!empty($previewThumbnailToken))
+                                    thumbnail-token="{{ $previewThumbnailToken }}"
+                                @endif
+                                stream-type="on-demand"
+                                metadata-video-title="{{ $announcement->title_ar }}"
+                                @if($announcement->thumbnail_url)
+                                    poster="{{ $announcement->thumbnail_url }}"
+                                @endif
+                                class="w-full h-full"
+                                controls
+                            ></mux-player>
+                        @elseif($isEmbedVideo)
+                            <iframe
+                                src="{{ $announcement->video_embed_url }}"
+                                class="w-full h-full border-0"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowfullscreen
+                            ></iframe>
                         @elseif($announcement->video_url)
-                            <video src="{{ $announcement->video_url }}" controls class="w-full h-full object-contain"></video>
-                        @else
-                            <span class="text-white text-xs">Mux Playback ID: {{ $announcement->video_mux_playback_id }}</span>
+                            <video
+                                src="{{ $announcement->video_url }}"
+                                @if($announcement->thumbnail_url)
+                                    poster="{{ $announcement->thumbnail_url }}"
+                                @endif
+                                controls
+                                class="w-full h-full object-contain"
+                            ></video>
                         @endif
                     </div>
                 @endif

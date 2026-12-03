@@ -29,7 +29,39 @@
                 {{-- Video Player Container --}}
                 @if($announcement->has_video)
                     <div class="bg-black rounded-3xl overflow-hidden shadow-lg border border-slate-800 aspect-video w-full relative">
-                        @if($announcement->video_embed_url)
+                        @if($announcement->video_type === 'mux' && !empty($announcement->video_mux_playback_id))
+                            @php
+                                $muxTokenService = app(\App\Services\Video\MuxTokenService::class);
+                                $isMuxSigningConfigured = $muxTokenService->isConfigured();
+                                $showPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($announcement->video_mux_playback_id) ?? '') : '';
+                                $showStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($announcement->video_mux_playback_id) ?? '') : '';
+                                $showThumbnailToken = $isMuxSigningConfigured ? ($muxTokenService->generateThumbnailToken($announcement->video_mux_playback_id) ?? '') : '';
+                            @endphp
+                            @once
+                                <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player"></script>
+                            @endonce
+                            <mux-player
+                                playback-id="{{ $announcement->video_mux_playback_id }}"
+                                @if(!empty($showPlaybackToken))
+                                    playback-token="{{ $showPlaybackToken }}"
+                                @endif
+                                @if(!empty($showStoryboardToken))
+                                    storyboard-token="{{ $showStoryboardToken }}"
+                                @endif
+                                @if(!empty($showThumbnailToken))
+                                    thumbnail-token="{{ $showThumbnailToken }}"
+                                @endif
+                                stream-type="on-demand"
+                                metadata-video-title="{{ $announcement->title }}"
+                                @if($announcement->thumbnail_url)
+                                    poster="{{ $announcement->thumbnail_url }}"
+                                @endif
+                                disable-picture-in-picture="true"
+                                controlslist="nodownload noplaybackrate"
+                                class="size-full"
+                                controls
+                            ></mux-player>
+                        @elseif($announcement->video_type === 'youtube' || $announcement->video_type === 'vimeo' || ($announcement->video_embed_url && (str_contains($announcement->video_embed_url, 'youtube') || str_contains($announcement->video_embed_url, 'vimeo'))))
                             <iframe
                                 src="{{ $announcement->video_embed_url }}"
                                 class="size-full"

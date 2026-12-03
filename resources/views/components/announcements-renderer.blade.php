@@ -199,7 +199,7 @@
                 {{-- Video Player (if video or mixed) --}}
                 @if($forcedItem->has_video)
                     <div class="relative w-full aspect-video rounded-2xl overflow-hidden bg-black shadow-inner border border-slate-200 dark:border-slate-800">
-                        @if($forcedItem->video_type === 'youtube' || str_contains($forcedItem->video_embed_url ?? '', 'youtube'))
+                        @if($forcedItem->video_type === 'youtube' || $forcedItem->video_type === 'vimeo' || str_contains($forcedItem->video_embed_url ?? '', 'youtube') || str_contains($forcedItem->video_embed_url ?? '', 'vimeo'))
                             <iframe
                                 src="{{ $forcedItem->video_embed_url }}"
                                 class="w-full h-full border-0"
@@ -207,6 +207,9 @@
                                 allowfullscreen
                             ></iframe>
                         @elseif($forcedItem->video_type === 'mux' && $forcedItem->video_mux_playback_id)
+                            @once
+                                <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player"></script>
+                            @endonce
                             @php
                                 $forcedPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($forcedItem->video_mux_playback_id) ?? '') : '';
                                 $forcedStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($forcedItem->video_mux_playback_id) ?? '') : '';
@@ -223,6 +226,7 @@
                                 @if(!empty($forcedThumbnailToken))
                                     thumbnail-token="{{ $forcedThumbnailToken }}"
                                 @endif
+                                stream-type="on-demand"
                                 metadata-video-title="{{ $forcedItem->title }}"
                                 disable-picture-in-picture="true"
                                 controlslist="nodownload noplaybackrate"
@@ -340,7 +344,7 @@
                 {{-- Video Player --}}
                 @if($popupItem->has_video)
                     <div class="relative w-full aspect-video rounded-2xl overflow-hidden bg-black shadow-inner border border-slate-200 dark:border-slate-800">
-                        @if($popupItem->video_type === 'youtube' || str_contains($popupItem->video_embed_url ?? '', 'youtube'))
+                        @if($popupItem->video_type === 'youtube' || $popupItem->video_type === 'vimeo' || str_contains($popupItem->video_embed_url ?? '', 'youtube') || str_contains($popupItem->video_embed_url ?? '', 'vimeo'))
                             <iframe
                                 src="{{ $popupItem->video_embed_url }}"
                                 class="w-full h-full border-0"
@@ -348,6 +352,9 @@
                                 allowfullscreen
                             ></iframe>
                         @elseif($popupItem->video_type === 'mux' && $popupItem->video_mux_playback_id)
+                            @once
+                                <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player"></script>
+                            @endonce
                             @php
                                 $popupPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($popupItem->video_mux_playback_id) ?? '') : '';
                                 $popupStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($popupItem->video_mux_playback_id) ?? '') : '';
@@ -364,6 +371,7 @@
                                 @if(!empty($popupThumbnailToken))
                                     thumbnail-token="{{ $popupThumbnailToken }}"
                                 @endif
+                                stream-type="on-demand"
                                 metadata-video-title="{{ $popupItem->title }}"
                                 disable-picture-in-picture="true"
                                 controlslist="nodownload noplaybackrate"

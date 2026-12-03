@@ -115,6 +115,19 @@
                                     @endif
 
                                     @if($item->has_video)
+                                        @php
+                                            $itemMuxPlaybackToken = null;
+                                            $itemMuxStoryboardToken = null;
+                                            $itemMuxThumbnailToken = null;
+                                            if (!empty($item->video_mux_playback_id)) {
+                                                $muxTokenService = app(\App\Services\Video\MuxTokenService::class);
+                                                if ($muxTokenService->isConfigured()) {
+                                                    $itemMuxPlaybackToken = $muxTokenService->generatePlaybackToken($item->video_mux_playback_id);
+                                                    $itemMuxStoryboardToken = $muxTokenService->generateStoryboardToken($item->video_mux_playback_id);
+                                                    $itemMuxThumbnailToken = $muxTokenService->generateThumbnailToken($item->video_mux_playback_id);
+                                                }
+                                            }
+                                        @endphp
                                         <button
                                             type="button"
                                             @click="openVideo({{ json_encode([
@@ -122,9 +135,12 @@
                                                 'title' => $item->title,
                                                 'has_video' => $item->has_video,
                                                 'video_type' => $item->video_type,
-                                                'embed_url' => $item->video_embed_url,
+                                                'embed_url' => ($item->video_type === 'youtube' || $item->video_type === 'vimeo') ? $item->video_embed_url : null,
                                                 'video_url' => $item->video_url,
                                                 'mux_playback_id' => $item->video_mux_playback_id,
+                                                'mux_playback_token' => $itemMuxPlaybackToken,
+                                                'mux_storyboard_token' => $itemMuxStoryboardToken,
+                                                'mux_thumbnail_token' => $itemMuxThumbnailToken,
                                                 'summary' => $item->summary,
                                                 'body' => $item->body,
                                                 'action_url' => $item->action_url,
@@ -282,7 +298,24 @@
                 </div>
 
                 {{-- Player Container --}}
+                @once
+                    <script src="https://cdn.jsdelivr.net/npm/@mux/mux-player"></script>
+                @endonce
                 <div class="relative w-full aspect-video bg-black">
+                    <template x-if="currentVideo && (currentVideo.video_type === 'mux' || (!currentVideo.embed_url && !currentVideo.video_url)) && currentVideo.mux_playback_id">
+                        <mux-player
+                            :playback-id="currentVideo.mux_playback_id"
+                            :playback-token="currentVideo.mux_playback_token || undefined"
+                            :storyboard-token="currentVideo.mux_storyboard_token || undefined"
+                            :thumbnail-token="currentVideo.mux_thumbnail_token || undefined"
+                            stream-type="on-demand"
+                            :metadata-video-title="currentVideo.title"
+                            disable-picture-in-picture="true"
+                            controlslist="nodownload noplaybackrate"
+                            class="size-full"
+                            controls
+                        ></mux-player>
+                    </template>
                     <template x-if="currentVideo && currentVideo.embed_url">
                         <iframe
                             :src="currentVideo.embed_url"
@@ -292,7 +325,7 @@
                             allowfullscreen
                         ></iframe>
                     </template>
-                    <template x-if="currentVideo && !currentVideo.embed_url && currentVideo.video_url">
+                    <template x-if="currentVideo && currentVideo.video_type !== 'mux' && !currentVideo.embed_url && currentVideo.video_url">
                         <video
                             :src="currentVideo.video_url"
                             controls

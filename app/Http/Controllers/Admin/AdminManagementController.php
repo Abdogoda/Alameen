@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\AdminPermission;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ConfirmAdminPasswordDeleteRequest;
 use App\Http\Requests\Admin\DeleteAdminRequest;
 use App\Http\Requests\Admin\StoreAdminRequest;
 use App\Http\Requests\Admin\UpdateAdminRequest;
@@ -123,6 +124,12 @@ class AdminManagementController extends Controller
         if ($admin->id === 1) {
             return back()->withErrors(['admin' => __('لا يمكن حذف حساب المسؤول العام الرئيسي.')]);
         }
+
+        $request->validate(
+            ['admin_password' => ConfirmAdminPasswordDeleteRequest::passwordRule()],
+            ConfirmAdminPasswordDeleteRequest::passwordMessages(),
+            ConfirmAdminPasswordDeleteRequest::passwordAttributes(),
+        );
 
         $name = $admin->name;
         $admin->delete();

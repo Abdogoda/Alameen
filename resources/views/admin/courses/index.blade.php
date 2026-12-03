@@ -201,6 +201,7 @@
                                 data-confirm="{{ __('هل أنت متأكد من رغبتك في حذف هذا الكورس وجميع مستوياته ودروسه نهائياً؟') }}"
                                 data-confirm-title="{{ __('حذف الكورس التدريبي') }}"
                                 data-confirm-btn="{{ __('نعم، احذف الكورس') }}"
+                                data-confirm-password="true"
                                 class="shrink-0"
                             >
                                 @csrf

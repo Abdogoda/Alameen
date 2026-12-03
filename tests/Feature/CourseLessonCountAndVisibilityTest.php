@@ -168,7 +168,9 @@ class CourseLessonCountAndVisibilityTest extends TestCase
         ]);
 
         $response = $this->actingAs($this->admin, 'admin')
-            ->delete(route('admin.courses.levels.destroy', [$this->course, $level]));
+            ->delete(route('admin.courses.levels.destroy', [$this->course, $level]), [
+                'admin_password' => 'password123',
+            ]);
 
         $response->assertSessionHas('success');
         $this->assertDatabaseMissing('levels', ['id' => $level->id]);

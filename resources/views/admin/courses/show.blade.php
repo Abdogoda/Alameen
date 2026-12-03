@@ -298,6 +298,7 @@
                                 data-confirm="{{ __('هل أنت متأكد من حذف هذا المستوى والدروس التابعة له؟') }}"
                                 data-confirm-title="{{ __('حذف المستوى التدريبي') }}"
                                 data-confirm-btn="{{ __('نعم، احذف المستوى') }}"
+                                data-confirm-password="true"
                             >
                                 @csrf
                                 @method('DELETE')
@@ -903,6 +904,7 @@
             @csrf
             <input type="hidden" name="scope" value="bulk" />
             <input type="hidden" name="bulk_action" value="delete" />
+            <input type="hidden" name="admin_password" id="bulk-delete-admin-password" value="" />
             <div id="bulk-delete-ids-container"></div>
         </form>
     </x-slot:modals>
@@ -1163,7 +1165,11 @@
                 title: '{{ __("حذف الدروس المحددة") }}',
                 message: `{{ __("هل أنت متأكد من رغبتك في حذف") }} ${selectedIds.length} {{ __("درس محدد نهائياً من المنهج؟") }}`,
                 confirmText: '{{ __("نعم، احذف الدروس المحددة") }}',
-                onConfirm: () => {
+                requirePassword: true,
+                onConfirm: (adminPassword) => {
+                    const pwdInput = document.getElementById('bulk-delete-admin-password');
+                    if (pwdInput) pwdInput.value = adminPassword || '';
+
                     const container = document.getElementById('bulk-delete-ids-container');
                     container.innerHTML = '';
                     selectedIds.forEach(id => {

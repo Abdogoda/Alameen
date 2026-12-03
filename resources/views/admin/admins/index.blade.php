@@ -165,6 +165,7 @@
                                                 data-confirm="{{ __('هل أنت متأكد من رغبتك في حذف حساب المشرف :name نهائياً؟', ['name' => $item->name]) }}"
                                                 data-confirm-title="{{ __('حذف حساب مشرف') }}"
                                                 data-confirm-btn="{{ __('نعم، احذف الحساب') }}"
+                                                data-confirm-password="true"
                                                 class="inline"
                                             >
                                                 @csrf

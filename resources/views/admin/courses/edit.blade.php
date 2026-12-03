@@ -603,12 +603,16 @@
             <div>
                 <button 
                     type="button" 
-                    onclick="window.AlameenConfirm({
+                    id="btn-delete-course"
+                    onclick="const triggerBtn = this; window.AlameenConfirm({
                         title: '{{ __('حذف الكورس التدريبي') }}',
                         message: '{{ __('هل أنت متأكد من رغبتك في حذف هذا الكورس نهائياً؟') }}',
                         confirmText: '{{ __('نعم، احذف الكورس') }}',
-                        onConfirm: () => {
-                            if(window.AlameenButtonLoader) window.AlameenButtonLoader.setButtonLoading(this, true, '{{ __('جاري حذف الكورس...') }}');
+                        requirePassword: true,
+                        onConfirm: (adminPassword) => {
+                            const pwdInput = document.getElementById('delete-course-admin-password');
+                            if (pwdInput) pwdInput.value = adminPassword || '';
+                            if (window.AlameenButtonLoader) window.AlameenButtonLoader.setButtonLoading(triggerBtn, true, '{{ __('جاري حذف الكورس...') }}');
                             document.getElementById('delete-course-form').submit();
                         }
                     })" 
@@ -643,6 +647,7 @@
     <form id="delete-course-form" action="{{ route('admin.courses.destroy', $course) }}" method="POST" class="hidden">
         @csrf
         @method('DELETE')
+        <input type="hidden" name="admin_password" id="delete-course-admin-password" value="" />
     </form>
 
     {{-- Mux Player & UpChunk --}}

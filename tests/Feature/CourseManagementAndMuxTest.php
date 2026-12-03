@@ -233,7 +233,9 @@ class CourseManagementAndMuxTest extends TestCase
 
         // Delete Level
         $deleteResponse = $this->actingAs($this->admin, 'admin')
-            ->delete(route('admin.courses.levels.destroy', [$this->course, $level]));
+            ->delete(route('admin.courses.levels.destroy', [$this->course, $level]), [
+                'admin_password' => 'password123',
+            ]);
 
         $deleteResponse->assertRedirect();
         $this->assertDatabaseMissing('levels', ['id' => $level->id]);
@@ -563,6 +565,7 @@ class CourseManagementAndMuxTest extends TestCase
                 'scope' => 'bulk',
                 'bulk_action' => 'delete',
                 'video_ids' => [$v2->id],
+                'admin_password' => 'password123',
             ]);
 
         $response3->assertRedirect();

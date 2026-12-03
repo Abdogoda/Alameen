@@ -105,6 +105,45 @@ if (typeof window !== 'undefined') {
 // 2.1 GLOBAL CONFIRMATION MODAL SYSTEM
 // ==========================================
 let currentConfirmCallback = null;
+let currentConfirmRequirePassword = false;
+
+function resetConfirmPasswordField() {
+  const wrapper = document.getElementById('alameen-confirm-password-wrapper');
+  const input = document.getElementById('alameen-confirm-password-input');
+  const errorEl = document.getElementById('alameen-confirm-password-error');
+  const openIcon = document.getElementById('alameen-confirm-eye-open');
+  const closedIcon = document.getElementById('alameen-confirm-eye-closed');
+
+  if (input) {
+    input.value = '';
+    input.type = 'password';
+    input.classList.remove('border-rose-400', 'dark:border-rose-500');
+  }
+  if (errorEl) errorEl.classList.add('hidden');
+  if (openIcon) openIcon.classList.remove('hidden');
+  if (closedIcon) closedIcon.classList.add('hidden');
+  if (wrapper) {
+    wrapper.classList.add('hidden');
+    wrapper.classList.remove('flex');
+  }
+}
+
+export function toggleConfirmModalPasswordVisibility() {
+  const input = document.getElementById('alameen-confirm-password-input');
+  const openIcon = document.getElementById('alameen-confirm-eye-open');
+  const closedIcon = document.getElementById('alameen-confirm-eye-closed');
+  if (!input) return;
+
+  if (input.type === 'password') {
+    input.type = 'text';
+    openIcon?.classList.add('hidden');
+    closedIcon?.classList.remove('hidden');
+  } else {
+    input.type = 'password';
+    openIcon?.classList.remove('hidden');
+    closedIcon?.classList.add('hidden');
+  }
+}
 
 export function showConfirmModal({
   title = 'تأكيد الإجراء',
@@ -112,6 +151,7 @@ export function showConfirmModal({
   confirmText = 'نعم، تأكيد',
   cancelText = 'إلغاء الأمر',
   isDanger = true,
+  requirePassword = false,
   onConfirm = null,
 } = {}) {
   const modal = document.getElementById('alameen-confirm-modal');
@@ -124,6 +164,8 @@ export function showConfirmModal({
   const messageEl = document.getElementById('alameen-confirm-message');
   const confirmBtn = document.getElementById('alameen-confirm-btn');
   const cancelBtn = document.getElementById('alameen-confirm-cancel');
+  const passwordWrapper = document.getElementById('alameen-confirm-password-wrapper');
+  const passwordInput = document.getElementById('alameen-confirm-password-input');
 
   if (titleEl) titleEl.textContent = title;
   if (messageEl) messageEl.textContent = message;
@@ -137,21 +179,54 @@ export function showConfirmModal({
   }
   if (cancelBtn) cancelBtn.textContent = cancelText;
 
+  resetConfirmPasswordField();
+  currentConfirmRequirePassword = Boolean(requirePassword);
+
+  if (currentConfirmRequirePassword && passwordWrapper) {
+    passwordWrapper.classList.remove('hidden');
+    passwordWrapper.classList.add('flex');
+  }
+
   currentConfirmCallback = onConfirm;
   openModal('alameen-confirm-modal');
+
+  if (currentConfirmRequirePassword && passwordInput) {
+    setTimeout(() => passwordInput.focus(), 80);
+  }
 }
 
 export function handleConfirmModalSubmit() {
+  let adminPassword = '';
+
+  if (currentConfirmRequirePassword) {
+    const passwordInput = document.getElementById('alameen-confirm-password-input');
+    const errorEl = document.getElementById('alameen-confirm-password-error');
+    adminPassword = passwordInput ? passwordInput.value : '';
+
+    if (!adminPassword || adminPassword.trim() === '') {
+      if (errorEl) errorEl.classList.remove('hidden');
+      if (passwordInput) {
+        passwordInput.classList.add('border-rose-400', 'dark:border-rose-500');
+        passwordInput.focus();
+      }
+      return;
+    }
+  }
+
   const cb = currentConfirmCallback;
   currentConfirmCallback = null;
+  currentConfirmRequirePassword = false;
+  resetConfirmPasswordField();
   closeModal('alameen-confirm-modal');
   if (typeof cb === 'function') {
-    cb();
+    cb(adminPassword);
   }
 }
 
 export function handleConfirmModalCancel() {
   currentConfirmCallback = null;
+  currentConfirmRequirePassword = false;
+  resetConfirmPasswordField();
   closeModal('alameen-confirm-modal');
   if (window.AlameenButtonLoader?.restoreAllButtons) {
     window.AlameenButtonLoader.restoreAllButtons();
@@ -163,6 +238,7 @@ if (typeof window !== 'undefined') {
   window.showConfirmModal = showConfirmModal;
   window.handleConfirmModalSubmit = handleConfirmModalSubmit;
   window.handleConfirmModalCancel = handleConfirmModalCancel;
+  window.toggleConfirmModalPasswordVisibility = toggleConfirmModalPasswordVisibility;
 }
 
 // Intercept all forms with data-confirm automatically
@@ -178,6 +254,7 @@ document.addEventListener('submit', (e) => {
     const confirmText = form.getAttribute('data-confirm-btn') || 'نعم، تأكيد الإجراء';
     const cancelText = form.getAttribute('data-confirm-cancel') || 'إلغاء الأمر';
     const isDanger = form.getAttribute('data-confirm-danger') !== 'false';
+    const requirePassword = form.getAttribute('data-confirm-password') === 'true';
 
     showConfirmModal({
       title,
@@ -185,7 +262,18 @@ document.addEventListener('submit', (e) => {
       confirmText,
       cancelText,
       isDanger,
-      onConfirm: () => {
+      requirePassword,
+      onConfirm: (adminPassword) => {
+        if (requirePassword) {
+          let pwdInput = form.querySelector('input[name="admin_password"]');
+          if (!pwdInput) {
+            pwdInput = document.createElement('input');
+            pwdInput.type = 'hidden';
+            pwdInput.name = 'admin_password';
+            form.appendChild(pwdInput);
+          }
+          pwdInput.value = adminPassword;
+        }
         form.dataset.alameenConfirmed = 'true';
         if (typeof form.requestSubmit === 'function') {
           form.requestSubmit(submitter && submitter.form === form ? submitter : undefined);

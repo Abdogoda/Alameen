@@ -164,6 +164,7 @@
             data-confirm="{{ __('هل أنت متأكد من رغبتك في حذف هذا الدرس نهائياً؟') }}"
             data-confirm-title="{{ __('حذف الدرس') }}"
             data-confirm-btn="{{ __('نعم، احذف الدرس') }}"
+            data-confirm-password="true"
         >
             @csrf
             @method('DELETE')

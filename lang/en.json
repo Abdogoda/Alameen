@@ -2372,5 +2372,11 @@
     "غير مصرح لك بإغلاق هذه التذكرة.": "You are not authorized to close this ticket.",
     "غير مصرح لك بإعادة فتح هذه التذكرة.": "You are not authorized to reopen this ticket.",
     "تمت إعادة فتح التذكرة بنجاح.": "Ticket reopened successfully.",
-    "تم إغلاق التذكرة بنجاح.": "Ticket closed successfully."
+    "تم إغلاق التذكرة بنجاح.": "Ticket closed successfully.",
+    "كلمة مرور المشرف": "Admin password",
+    "كلمة مرور المشرف لتأكيد الحذف": "Admin password to confirm deletion",
+    "يرجى إدخال كلمة مرور المشرف لتأكيد عملية الحذف.": "Please enter your admin password to confirm deletion.",
+    "كلمة مرور المشرف غير صحيحة. يرجى التأكد وإعادة المحاولة.": "Incorrect admin password. Please verify and try again.",
+    "أدخل كلمة مرور حسابك كمسؤول للتحقق من هويتك وتأكيد تنفيذ عملية الحذف نهائياً.": "Enter your administrator account password to verify your identity and confirm permanent deletion.",
+    "إظهار / إخفاء كلمة المرور": "Show / hide password"
 }

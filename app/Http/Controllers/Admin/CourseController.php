@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ApplyVideoSettingsRequest;
 use App\Http\Requests\Admin\AssignCourseUsersRequest;
+use App\Http\Requests\Admin\ConfirmAdminPasswordDeleteRequest;
 use App\Http\Requests\Admin\StoreCourseRequest;
 use App\Http\Requests\Admin\StoreLevelRequest;
 use App\Http\Requests\Admin\StoreVideoRequest;
@@ -273,8 +274,10 @@ class CourseController extends Controller
     /**
      * Delete a course and all associated MUX assets.
      */
-    public function destroy(Course $course): RedirectResponse
+    public function destroy(ConfirmAdminPasswordDeleteRequest $request, Course $course): RedirectResponse
     {
+        $request->validated();
+
         // Clean up MUX assets for all course videos
         foreach ($course->videos as $video) {
             if (! empty($video->mux_asset_id)) {
@@ -341,9 +344,10 @@ class CourseController extends Controller
     /**
      * Delete a level and all its associated lessons, clinical tasks, and MUX assets.
      */
-    public function destroyLevel(Course $course, Level $level): RedirectResponse
+    public function destroyLevel(ConfirmAdminPasswordDeleteRequest $request, Course $course, Level $level): RedirectResponse
     {
         abort_if($level->course_id !== $course->id, 404);
+        $request->validated();
 
         $levelVideos = $level->videos()->get();
         foreach ($levelVideos as $video) {
@@ -1201,9 +1205,10 @@ class CourseController extends Controller
     /**
      * Delete a video/lesson and clean up MUX cloud asset.
      */
-    public function destroyVideo(Course $course, Video $video): RedirectResponse
+    public function destroyVideo(ConfirmAdminPasswordDeleteRequest $request, Course $course, Video $video): RedirectResponse
     {
         abort_if($video->course_id !== $course->id, 404);
+        $request->validated();
 
         if (! empty($video->mux_asset_id)) {
             $this->muxService->deleteAsset($video->mux_asset_id);

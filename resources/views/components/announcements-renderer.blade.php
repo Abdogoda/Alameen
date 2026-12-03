@@ -6,7 +6,8 @@
     $announcementService = app(\App\Services\Announcement\AnnouncementService::class);
     $rawWebUser = auth('web')->user();
     $currentUser = $rawWebUser instanceof \App\Models\User ? $rawWebUser : null;
-    $currentAdmin = auth('admin')->user();
+    $rawAdminUser = auth('admin')->user();
+    $currentAdmin = $rawAdminUser instanceof \App\Models\Admin ? $rawAdminUser : null;
     
     // Fetch active eligible announcements for this platform and user
     $eligibleAnnouncements = $announcementService->getEligibleAnnouncements(

@@ -19,7 +19,7 @@ class ApplyVideoSettingsRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
+        $rules = [
             'scope' => ['required', 'string', 'in:specific,bulk,level,course'],
             'video_ids' => ['nullable', 'array'],
             'video_ids.*' => ['integer', 'exists:videos,id'],
@@ -30,5 +30,27 @@ class ApplyVideoSettingsRequest extends FormRequest
             'free_preview_policy' => ['nullable', 'string', 'in:keep,enable_all,disable_all,first_only'],
             'publish_policy' => ['nullable', 'string', 'in:keep,publish_all,unpublish_all'],
         ];
+
+        if ($this->input('bulk_action') === 'delete') {
+            $rules['admin_password'] = ConfirmAdminPasswordDeleteRequest::passwordRule();
+        }
+
+        return $rules;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return ConfirmAdminPasswordDeleteRequest::passwordAttributes();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ConfirmAdminPasswordDeleteRequest::passwordMessages();
     }
 }

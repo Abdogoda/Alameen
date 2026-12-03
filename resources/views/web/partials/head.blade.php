@@ -199,7 +199,9 @@
 
 @fonts
 
-@include('partials.anti-inspect')
+@unless (request()->is('admin', 'admin/*'))
+    @include('partials.anti-inspect')
+@endunless
 @include('partials.firebase-config')
 @php
     $themeSettings = app(\App\Services\Cms\SettingsService::class);

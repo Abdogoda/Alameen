@@ -75,9 +75,12 @@ window.signInWithFirebaseGoogle = async function (targetRole = 'user', buttonEle
     }
 
     isAuthInProgress = true;
-    const originalContent = buttonElement ? buttonElement.innerHTML : null;
+    const originalContent = buttonElement ? (buttonElement.__firebaseOriginalHtml ?? buttonElement.innerHTML) : null;
 
     if (buttonElement) {
+        if (buttonElement.__firebaseOriginalHtml === undefined) {
+            buttonElement.__firebaseOriginalHtml = originalContent;
+        }
         buttonElement.disabled = true;
         buttonElement.classList.add('opacity-75', 'cursor-wait');
         const loadingText = targetRole === 'admin'
@@ -95,8 +98,38 @@ window.signInWithFirebaseGoogle = async function (targetRole = 'user', buttonEle
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
 
+    const originalWindowOpen = window.open;
+    let capturedPopup = null;
+    let popupMonitorInterval = null;
+    let popupGraceTimeout = null;
+    let popupFocusHandler = null;
+    let popupVisibilityHandler = null;
+    let popupAuthSettled = false;
     let unhandledHandler = null;
     let timeoutId = null;
+
+    const cleanupPopupMonitors = () => {
+        popupAuthSettled = true;
+        if (window.open !== originalWindowOpen) {
+            window.open = originalWindowOpen;
+        }
+        if (popupMonitorInterval) {
+            clearInterval(popupMonitorInterval);
+            popupMonitorInterval = null;
+        }
+        if (popupGraceTimeout) {
+            clearTimeout(popupGraceTimeout);
+            popupGraceTimeout = null;
+        }
+        if (popupFocusHandler) {
+            window.removeEventListener('focus', popupFocusHandler);
+            popupFocusHandler = null;
+        }
+        if (popupVisibilityHandler) {
+            document.removeEventListener('visibilitychange', popupVisibilityHandler);
+            popupVisibilityHandler = null;
+        }
+    };
 
     try {
         // Safety timeout (60s) to guarantee the button never spins infinitely if the browser or popup hangs
@@ -123,10 +156,57 @@ window.signInWithFirebaseGoogle = async function (targetRole = 'user', buttonEle
             window.addEventListener('unhandledrejection', unhandledHandler);
         });
 
+        // Capture the OAuth popup reference so closing/cancelling it resets the button promptly
+        const popupClosedPromise = new Promise((_, reject) => {
+            const checkPopupClosed = () => {
+                if (popupAuthSettled || !capturedPopup) return;
+                let isClosed = false;
+                try {
+                    isClosed = Boolean(capturedPopup.closed);
+                } catch {
+                    isClosed = false;
+                }
+                if (isClosed && !popupGraceTimeout) {
+                    popupGraceTimeout = setTimeout(() => {
+                        if (!popupAuthSettled) {
+                            const closedErr = new Error('Popup closed by user');
+                            closedErr.code = 'auth/popup-closed-by-user';
+                            reject(closedErr);
+                        }
+                    }, 600);
+                }
+            };
+
+            window.open = function (...args) {
+                const win = originalWindowOpen.apply(window, args);
+                if (win && !capturedPopup) {
+                    capturedPopup = win;
+                    window.open = originalWindowOpen;
+                    popupMonitorInterval = setInterval(checkPopupClosed, 200);
+                    popupFocusHandler = () => setTimeout(checkPopupClosed, 150);
+                    popupVisibilityHandler = () => {
+                        if (!document.hidden) {
+                            setTimeout(checkPopupClosed, 150);
+                        }
+                    };
+                    window.addEventListener('focus', popupFocusHandler);
+                    document.addEventListener('visibilitychange', popupVisibilityHandler);
+                }
+                return win;
+            };
+        });
+
         // Use signInWithPopup across all devices (including mobile) because modern mobile browsers
         // support popups initiated from user gestures, avoiding cross-site storage / redirect hangs.
+        const popupPromise = signInWithPopup(fb.auth, provider).then((res) => {
+            cleanupPopupMonitors();
+            return res;
+        });
+        popupPromise.catch(() => {});
+
         const result = await Promise.race([
-            signInWithPopup(fb.auth, provider),
+            popupPromise,
+            popupClosedPromise,
             timeoutPromise,
             assertionPromise,
         ]);
@@ -157,6 +237,7 @@ window.signInWithFirebaseGoogle = async function (targetRole = 'user', buttonEle
         }
         resetButton(buttonElement, originalContent);
     } finally {
+        cleanupPopupMonitors();
         if (timeoutId) {
             clearTimeout(timeoutId);
         }
@@ -341,11 +422,14 @@ function getFirebaseErrorMessage(error) {
     return message || 'An unexpected error occurred during Google Sign-in.';
 }
 
-function resetButton(buttonElement, originalContent) {
-    if (buttonElement && originalContent) {
-        buttonElement.disabled = false;
-        buttonElement.classList.remove('opacity-75', 'cursor-wait');
-        buttonElement.innerHTML = originalContent;
+function resetButton(buttonElement, originalContent = null) {
+    if (!buttonElement) return;
+    const html = originalContent ?? buttonElement.__firebaseOriginalHtml;
+    buttonElement.disabled = false;
+    buttonElement.classList.remove('opacity-75', 'cursor-wait');
+    if (html !== undefined && html !== null) {
+        buttonElement.innerHTML = html;
+        delete buttonElement.__firebaseOriginalHtml;
     }
 }
 
@@ -432,6 +516,9 @@ async function checkRedirectResult() {
     const originalContent = btn ? btn.innerHTML : null;
 
     if (btn) {
+        if (btn.__firebaseOriginalHtml === undefined) {
+            btn.__firebaseOriginalHtml = originalContent;
+        }
         btn.disabled = true;
         btn.classList.add('opacity-75', 'cursor-wait');
         const loadingText = targetRole === 'admin'
@@ -529,6 +616,18 @@ if (document.readyState === 'loading') {
 
 // Support Livewire SPA page transitions
 document.addEventListener('livewire:navigated', () => {
+    isAuthInProgress = false;
     initFirebaseAuthButtons();
     checkRedirectResult();
+});
+
+// Restore Google auth buttons when navigating back via browser history / bfcache
+window.addEventListener('pageshow', () => {
+    isAuthInProgress = false;
+    isCheckingRedirect = false;
+    document.querySelectorAll('[data-firebase-auth]').forEach((btn) => {
+        if (btn.__firebaseOriginalHtml !== undefined) {
+            resetButton(btn);
+        }
+    });
 });

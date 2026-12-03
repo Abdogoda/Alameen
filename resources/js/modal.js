@@ -76,6 +76,9 @@ export function initModals() {
         if (modal) {
             modal.classList.add('hidden', 'modal-hidden');
             modal.style.display = 'none';
+            if (window.AlameenButtonLoader?.restoreAllButtons) {
+                window.AlameenButtonLoader.restoreAllButtons(modal);
+            }
         }
         const openRemaining = document.querySelectorAll('[id^="modal-"].fixed:not(.hidden):not(.modal-hidden), .modal-backdrop:not(.hidden):not(.modal-hidden), [role="dialog"][aria-modal="true"].fixed:not(.hidden):not(.modal-hidden)');
         if (openRemaining.length === 0) {

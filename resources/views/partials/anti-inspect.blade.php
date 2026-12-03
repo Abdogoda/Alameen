@@ -1,3 +1,4 @@
+@unless (request()->is('admin', 'admin/*'))
 <style>
     /* Prevent selection and context callouts on mobile and desktop without breaking form inputs */
     body, html {
@@ -97,3 +98,4 @@
         document.addEventListener('keydown', disableInspectKeys, true);
     })();
 </script>
+@endunless

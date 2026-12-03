@@ -239,4 +239,7 @@ if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', initLoader, { once: true });
     }
+    window.addEventListener('pageshow', () => {
+        initLoader();
+    });
 }

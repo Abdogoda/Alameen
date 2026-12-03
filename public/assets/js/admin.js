@@ -81,6 +81,9 @@ export function closeModal(modalId) {
   if (!modal) return;
   modal.classList.add('modal-hidden', 'hidden');
   modal.style.display = 'none';
+  if (window.AlameenButtonLoader?.restoreAllButtons) {
+    window.AlameenButtonLoader.restoreAllButtons(modal);
+  }
 
   const anyOpen = document.querySelector('.modal-backdrop:not(.modal-hidden):not(.hidden), [id^="modal-"].fixed:not(.modal-hidden):not(.hidden)');
   if (!anyOpen) {
@@ -150,6 +153,9 @@ export function handleConfirmModalSubmit() {
 export function handleConfirmModalCancel() {
   currentConfirmCallback = null;
   closeModal('alameen-confirm-modal');
+  if (window.AlameenButtonLoader?.restoreAllButtons) {
+    window.AlameenButtonLoader.restoreAllButtons();
+  }
 }
 
 if (typeof window !== 'undefined') {
@@ -166,6 +172,7 @@ document.addEventListener('submit', (e) => {
     e.preventDefault();
     e.stopPropagation();
 
+    const submitter = e.submitter || null;
     const message = form.getAttribute('data-confirm');
     const title = form.getAttribute('data-confirm-title') || 'تأكيد الحذف والإجراء';
     const confirmText = form.getAttribute('data-confirm-btn') || 'نعم، تأكيد الإجراء';
@@ -181,8 +188,11 @@ document.addEventListener('submit', (e) => {
       onConfirm: () => {
         form.dataset.alameenConfirmed = 'true';
         if (typeof form.requestSubmit === 'function') {
-          form.requestSubmit();
+          form.requestSubmit(submitter && submitter.form === form ? submitter : undefined);
         } else {
+          if (submitter && window.AlameenButtonLoader) {
+            window.AlameenButtonLoader.setButtonLoading(submitter, true);
+          }
           form.submit();
         }
       },
@@ -194,7 +204,11 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     document.querySelectorAll('.modal-backdrop:not(.modal-hidden)').forEach((modal) => {
-      closeModal(modal.id);
+      if (modal.id === 'alameen-confirm-modal') {
+        handleConfirmModalCancel();
+      } else {
+        closeModal(modal.id);
+      }
     });
   }
 });

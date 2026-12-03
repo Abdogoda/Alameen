@@ -4,23 +4,68 @@
  * and right-click context menu across the website without suspending user accounts.
  */
 
+function isAdminArea() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+        return false;
+    }
+
+    const path = (window.location.pathname || '').toLowerCase();
+    return (
+        path === '/admin' ||
+        path.startsWith('/admin/') ||
+        document.documentElement.classList.contains('alameen-dashboard-layout')
+    );
+}
+
+let blockContextMenuHandler = null;
+let blockInspectKeysHandler = null;
+let isAntiInspectBound = false;
+
+export function disableAntiInspect() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+        return;
+    }
+
+    if (blockContextMenuHandler) {
+        document.removeEventListener('contextmenu', blockContextMenuHandler, true);
+        window.removeEventListener('contextmenu', blockContextMenuHandler, true);
+    }
+
+    if (blockInspectKeysHandler) {
+        window.removeEventListener('keydown', blockInspectKeysHandler, true);
+        document.removeEventListener('keydown', blockInspectKeysHandler, true);
+    }
+
+    isAntiInspectBound = false;
+}
+
 export function initAntiInspect() {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
         return;
     }
 
-    // 1. Disable Right Click Context Menu globally
-    const blockContextMenu = (e) => {
+    // Never block right-click or inspect tools on the admin dashboard
+    if (isAdminArea()) {
+        disableAntiInspect();
+        return;
+    }
+
+    if (isAntiInspectBound) {
+        return;
+    }
+
+    // 1. Disable Right Click Context Menu globally on the student/public website
+    blockContextMenuHandler = (e) => {
         e.preventDefault();
         e.stopPropagation();
         return false;
     };
 
-    document.addEventListener('contextmenu', blockContextMenu, true);
-    window.addEventListener('contextmenu', blockContextMenu, true);
+    document.addEventListener('contextmenu', blockContextMenuHandler, true);
+    window.addEventListener('contextmenu', blockContextMenuHandler, true);
 
     // 2. Disable DevTools / Inspect Keyboard Shortcuts
-    const blockInspectKeys = (e) => {
+    blockInspectKeysHandler = (e) => {
         const key = e.key ? e.key.toUpperCase() : '';
         const keyCode = e.keyCode || e.which;
         const isCtrl = Boolean(e.ctrlKey);
@@ -79,8 +124,9 @@ export function initAntiInspect() {
         }
     };
 
-    window.addEventListener('keydown', blockInspectKeys, true);
-    document.addEventListener('keydown', blockInspectKeys, true);
+    window.addEventListener('keydown', blockInspectKeysHandler, true);
+    document.addEventListener('keydown', blockInspectKeysHandler, true);
+    isAntiInspectBound = true;
 }
 
 // Auto-initialize immediately

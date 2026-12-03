@@ -47,7 +47,7 @@ export function getProcessingTitle(button, explicitTitle = null) {
         if (text.includes('تسجيل الخروج') || text.includes('خروج')) {
             return 'جاري تسجيل الخروج...';
         }
-        if (text.includes('إنشاء حساب') || text.includes('تسجيل حساب') || (text.includes('تسجيل') && !text.includes('دخول'))) {
+        if (text.includes('إنشاء حساب') || text.includes('إنشاء الحساب') || text.includes('تسجيل حساب') || (text.includes('تسجيل') && !text.includes('دخول'))) {
             return 'جاري إنشاء الحساب...';
         }
         if (text.includes('رمز التحقق') || text.includes('OTP') || text.includes('إرسال رمز') || text.includes('إرسال الرمز')) {
@@ -104,8 +104,11 @@ export function getProcessingTitle(button, explicitTitle = null) {
         if (text.includes('تحديث كلمة المرور') || text.includes('تحديث السعر') || text.includes('تحديث البيانات') || text.includes('تحديث')) {
             return 'جاري التحديث...';
         }
-        if (text.includes('إنشاء الكورس') || text.includes('إنشاء')) {
+        if (text.includes('إنشاء الكورس') || text.includes('إنشاء كورس')) {
             return 'جاري إنشاء الكورس...';
+        }
+        if (text.includes('إنشاء')) {
+            return 'جاري الإنشاء...';
         }
         if (text.includes('إضافة درس') || text.includes('إضافة عنصر') || text.includes('إضافة مستوى') || text.includes('إضافة')) {
             return 'جاري الإضافة...';
@@ -237,30 +240,45 @@ export function setButtonLoading(button, isLoading = true, customTitle = null) {
 }
 
 /**
- * Restore all active loading buttons across the current page.
+ * Restore all active loading buttons across the current page or within a specific container.
  */
-export function restoreAllButtons() {
-    document.querySelectorAll('[data-alameen-loading="true"]').forEach(btn => {
+export function restoreAllButtons(container = document) {
+    if (!container || typeof container.querySelectorAll !== 'function') return;
+    container.querySelectorAll('[data-alameen-loading="true"]').forEach(btn => {
         setButtonLoading(btn, false);
     });
 }
 
 /**
- * Check if a button is exempted from automatic loader (e.g. toggles, close buttons, sliders).
+ * Check if a button is exempted from automatic loader (e.g. toggles, close buttons, modal triggers, sliders).
  */
 function isExemptButton(btn) {
     if (!btn || !(btn instanceof HTMLElement)) return true;
     if (btn.dataset.noLoader !== undefined || btn.dataset.skipLoader !== undefined) return true;
+    if (btn.hasAttribute('data-firebase-auth')) return true;
 
-    // Check specific UI non-action widgets and tabs
+    const onclickAttr = btn.getAttribute('onclick') || '';
+    const wireClickAttr = btn.getAttribute('wire:click') || '';
+    const alpineClickAttr = btn.getAttribute('x-on:click') || btn.getAttribute('@click') || '';
+
+    // Check specific UI non-action widgets, tabs, and modal/confirm triggers
     if (
         btn.getAttribute('role') === 'tab' ||
         btn.classList.contains('filter-tab') ||
         btn.classList.contains('tab-item') ||
         btn.getAttribute('aria-selected') !== null ||
-        btn.getAttribute('wire:click')?.includes('setFilter') ||
+        wireClickAttr.includes('setFilter') ||
+        wireClickAttr.includes('openModal') ||
+        wireClickAttr.includes('closeModal') ||
+        wireClickAttr.includes('showModal') ||
+        wireClickAttr.includes('cancel') ||
         btn.closest('.filter-tabs') ||
         btn.closest('[role="tablist"]') ||
+        btn.closest('[data-flux-modal-trigger], [data-flux-modal-close]') ||
+        btn.hasAttribute('data-modal') ||
+        btn.hasAttribute('data-modal-target') ||
+        btn.hasAttribute('data-open-modal') ||
+        btn.hasAttribute('data-close-modal') ||
         btn.getAttribute('aria-haspopup') === 'menu' ||
         btn.classList.contains('faq-toggle') ||
         btn.classList.contains('slider-dot') ||
@@ -270,11 +288,28 @@ function isExemptButton(btn) {
         btn.dataset.topic !== undefined ||
         btn.getAttribute('aria-label')?.includes('visibility') ||
         btn.getAttribute('aria-label')?.includes('Toggle password') ||
-        btn.getAttribute('onclick')?.includes('closeModal') ||
-        btn.getAttribute('onclick')?.includes('openModal') ||
-        btn.getAttribute('onclick')?.includes('closeGradeModal') ||
-        btn.getAttribute('onclick')?.includes('closeRejectModal') ||
-        btn.getAttribute('onclick')?.includes('parentElement.remove')
+        onclickAttr.includes('closeModal') ||
+        onclickAttr.includes('openModal') ||
+        onclickAttr.includes('AlameenConfirm') ||
+        onclickAttr.includes('showConfirmModal') ||
+        onclickAttr.includes('handleConfirmModalCancel') ||
+        onclickAttr.includes('openDeleteStudentModal') ||
+        onclickAttr.includes('closeDeleteStudentModal') ||
+        onclickAttr.includes('openRejectReceiptModal') ||
+        onclickAttr.includes('closeRejectModal') ||
+        onclickAttr.includes('openGradingModal') ||
+        onclickAttr.includes('closeGradeModal') ||
+        onclickAttr.includes('openAddLessonModal') ||
+        onclickAttr.includes('viewReceiptModal') ||
+        onclickAttr.includes('toggleStudentAccess') ||
+        onclickAttr.includes('confirm(') ||
+        onclickAttr.includes('parentElement.remove') ||
+        alpineClickAttr.includes('openModal') ||
+        alpineClickAttr.includes('closeModal') ||
+        alpineClickAttr.includes('AlameenConfirm') ||
+        alpineClickAttr.includes('promptDelete') ||
+        alpineClickAttr.includes('showModal') ||
+        alpineClickAttr.includes('openDetails')
     ) {
         return true;
     }
@@ -287,12 +322,19 @@ function isExemptButton(btn) {
  */
 export function initButtonLoader() {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (window.__alameenButtonLoaderInit) return;
+    window.__alameenButtonLoaderInit = true;
 
-    // 1. FORM SUBMISSIONS: Standard HTML forms, AJAX forms, search forms, and upload forms
+    let pendingWireConfirmBtn = null;
+
+    // 1. FORM SUBMISSIONS: Standard HTML forms, Livewire forms, search forms, and upload forms
     document.addEventListener('submit', (event) => {
         const form = event.target;
         if (!form || !(form instanceof HTMLFormElement)) return;
         if (form.dataset.noLoader !== undefined) return;
+
+        // Do not show loader while awaiting custom confirmation modal
+        if (form.hasAttribute('data-confirm') && !form.dataset.alameenConfirmed) return;
 
         // Determine submitter button
         const submitBtn = event.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
@@ -303,14 +345,30 @@ export function initButtonLoader() {
             return;
         }
 
-        setButtonLoading(submitBtn, true);
+        const isWireSubmit = Array.from(form.attributes).some(attr => attr.name.startsWith('wire:submit'));
+        const hasWireConfirm = form.hasAttribute('wire:confirm') || submitBtn.hasAttribute('wire:confirm');
 
-        // Auto-restore on form reset
-        const handleReset = () => {
-            setButtonLoading(submitBtn, false);
-            form.removeEventListener('reset', handleReset);
-        };
-        form.addEventListener('reset', handleReset, { once: true });
+        // Defer to microtask so all synchronous submit handlers (confirm(), data-confirm, upload guards, @submit.prevent)
+        // can set event.defaultPrevented before we decide to start the button loader.
+        queueMicrotask(() => {
+            if (form.hasAttribute('data-confirm') && !form.dataset.alameenConfirmed) return;
+            if (!isWireSubmit && event.defaultPrevented) return;
+
+            if (hasWireConfirm) {
+                pendingWireConfirmBtn = { btn: submitBtn, ts: Date.now() };
+                return;
+            }
+
+            setButtonLoading(submitBtn, true);
+
+            // Auto-restore on form reset
+            const handleReset = () => {
+                setButtonLoading(submitBtn, false);
+                delete form.dataset.alameenConfirmed;
+                form.removeEventListener('reset', handleReset);
+            };
+            form.addEventListener('reset', handleReset, { once: true });
+        });
     }, false);
 
     // 2. LIVEWIRE & EXPLICIT ACTION BUTTON CLICKS
@@ -320,23 +378,42 @@ export function initButtonLoader() {
 
         const isWireClick = btn.hasAttribute('wire:click') || btn.getAttribute('wire:click');
         const isActionBtn = btn.classList.contains('alameen-action-btn') || btn.dataset.action !== undefined;
+        if (!isWireClick && !isActionBtn) return;
 
-        if (isWireClick || isActionBtn) {
+        const hasWireConfirm = btn.hasAttribute('wire:confirm');
+
+        queueMicrotask(() => {
+            if (event.defaultPrevented) return;
+
+            if (hasWireConfirm) {
+                pendingWireConfirmBtn = { btn, ts: Date.now() };
+                return;
+            }
+
             setButtonLoading(btn, true);
-        }
+        });
     }, false);
 
     // 3. LIVEWIRE 3/4 LIFECYCLE HOOKS
     function setupLivewire(Livewire) {
         if (!Livewire || !Livewire.hook) return;
 
-        Livewire.hook('commit', ({ respond, fail }) => {
+        Livewire.hook('commit', ({ respond, succeed, fail }) => {
+            if (pendingWireConfirmBtn) {
+                const { btn, ts } = pendingWireConfirmBtn;
+                pendingWireConfirmBtn = null;
+                if (Date.now() - ts < 60000 && document.contains(btn)) {
+                    setButtonLoading(btn, true);
+                }
+            }
             if (respond) respond(() => restoreAllButtons());
+            if (succeed) succeed(() => restoreAllButtons());
             if (fail) fail(() => restoreAllButtons());
         });
 
-        Livewire.hook('request', ({ respond, fail }) => {
+        Livewire.hook('request', ({ respond, succeed, fail }) => {
             if (respond) respond(() => restoreAllButtons());
+            if (succeed) succeed(() => restoreAllButtons());
             if (fail) fail(() => restoreAllButtons());
         });
     }
@@ -349,16 +426,19 @@ export function initButtonLoader() {
         });
     }
 
-    // 4. BROWSER NAVIGATION & CACHE RESTORATION
+    // 4. BROWSER NAVIGATION, BACK/BFCACHE & MODAL CANCELLATION RESTORATION
     window.addEventListener('pageshow', () => {
+        pendingWireConfirmBtn = null;
         restoreAllButtons();
     });
 
     window.addEventListener('popstate', () => {
+        pendingWireConfirmBtn = null;
         restoreAllButtons();
     });
 
     document.addEventListener('livewire:navigated', () => {
+        pendingWireConfirmBtn = null;
         restoreAllButtons();
     });
 }

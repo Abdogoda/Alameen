@@ -68,14 +68,18 @@ class CourseController extends Controller
      */
     public function show(Course $course): View
     {
-        $course->load([
-            'levels.videos.clinicalTask',
-            'videos' => function ($q) {
-                $q->whereNull('level_id')->with('clinicalTask')->orderBy('sort_order');
-            },
-        ]);
+        $course->load(['levels.videos.clinicalTask']);
 
-        return view('admin.courses.show', compact('course'));
+        $standaloneVideos = $course->videos()
+            ->whereNull('level_id')
+            ->with('clinicalTask')
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        $totalVideosCount = $course->levels->sum(fn ($lvl) => $lvl->videos->count()) + $standaloneVideos->count();
+
+        return view('admin.courses.show', compact('course', 'standaloneVideos', 'totalVideosCount'));
     }
 
     /**
@@ -335,13 +339,31 @@ class CourseController extends Controller
     }
 
     /**
-     * Delete a level.
+     * Delete a level and all its associated lessons, clinical tasks, and MUX assets.
      */
     public function destroyLevel(Course $course, Level $level): RedirectResponse
     {
-        $level->delete();
+        abort_if($level->course_id !== $course->id, 404);
 
-        return back()->with('success', __('تم حذف المستوى التدريبي بنجاح.'));
+        $levelVideos = $level->videos()->get();
+        foreach ($levelVideos as $video) {
+            if (! empty($video->mux_asset_id)) {
+                $this->muxService->deleteAsset($video->mux_asset_id);
+            }
+        }
+
+        $videoIds = $levelVideos->pluck('id')->all();
+
+        DB::transaction(function () use ($level, $videoIds): void {
+            if (! empty($videoIds)) {
+                ClinicalTask::whereIn('video_id', $videoIds)->delete();
+                $level->videos()->delete();
+            }
+
+            $level->delete();
+        });
+
+        return back()->with('success', __('تم حذف المستوى التدريبي والدروس التابعة له بنجاح.'));
     }
 
     /**
@@ -1187,7 +1209,10 @@ class CourseController extends Controller
             $this->muxService->deleteAsset($video->mux_asset_id);
         }
 
-        $video->delete();
+        DB::transaction(function () use ($video): void {
+            ClinicalTask::where('video_id', $video->id)->delete();
+            $video->delete();
+        });
 
         return back()->with('success', __('تم حذف الدرس بنجاح ومزامنة الحذف مع سحابة MUX.'));
     }
@@ -1347,7 +1372,7 @@ class CourseController extends Controller
 
         $action = $validated['bulk_action'] ?? 'update_settings';
 
-        // 1. Bulk Delete (with Mux cloud asset cleanup)
+        // 1. Bulk Delete (with Mux cloud asset and linked clinical task cleanup)
         if ($action === 'delete') {
             $matchingVideos = (clone $query)->get();
             foreach ($matchingVideos as $v) {
@@ -1355,8 +1380,15 @@ class CourseController extends Controller
                     $this->muxService->deleteAsset($v->mux_asset_id);
                 }
             }
+            $deletedIds = $matchingVideos->pluck('id')->all();
             $deletedCount = $matchingVideos->count();
-            $query->delete();
+
+            DB::transaction(function () use ($query, $deletedIds): void {
+                if (! empty($deletedIds)) {
+                    ClinicalTask::whereIn('video_id', $deletedIds)->delete();
+                }
+                $query->delete();
+            });
 
             return back()->with('success', __('تم حذف :count درس بنجاح ومزامنة الحذف مع سحابة MUX.', ['count' => $deletedCount]));
         }

@@ -4,7 +4,8 @@
 
 @php
     $announcementService = app(\App\Services\Announcement\AnnouncementService::class);
-    $currentUser = auth()->user();
+    $rawWebUser = auth('web')->user();
+    $currentUser = $rawWebUser instanceof \App\Models\User ? $rawWebUser : null;
     $currentAdmin = auth('admin')->user();
     
     // Fetch active eligible announcements for this platform and user

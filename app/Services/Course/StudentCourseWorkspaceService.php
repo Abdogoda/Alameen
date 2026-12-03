@@ -46,10 +46,6 @@ class StudentCourseWorkspaceService
      */
     public function getPublicCatalog(?string $search = null): Collection
     {
-        if ($defaultCourse = Course::first()) {
-            $this->ensureCurriculumSeeded($defaultCourse);
-        }
-
         $query = Course::query()
             ->where('is_published', true)
             ->withCount(['videos' => fn ($q) => $q->published()])
@@ -145,10 +141,6 @@ class StudentCourseWorkspaceService
      */
     public function getDashboardData(?User $user = null): array
     {
-        if ($defaultCourse = Course::first()) {
-            $this->ensureCurriculumSeeded($defaultCourse);
-        }
-
         $enrolledCourses = $user ? $this->getStudentEnrolledCourses($user) : collect();
 
         $allPublishedCourses = Course::query()
@@ -226,10 +218,6 @@ class StudentCourseWorkspaceService
         if (! $lastWatchedVideo && count($myCoursesData) > 0) {
             $lastWatchedCourse = $myCoursesData[0]['course'];
             $lastWatchedVideo = $myCoursesData[0]['resume_video'];
-        } elseif (count($myCoursesData) === 0 && $allPublishedCourses->isNotEmpty()) {
-            $lastWatchedCourse = $allPublishedCourses->first();
-            $lastWatchedVideo = $lastWatchedCourse->publishedVideos->first();
-            $isDemo = true;
         }
 
         $totalEnrolled = count($myCoursesData);
@@ -357,8 +345,6 @@ class StudentCourseWorkspaceService
      */
     public function getCourseDetailsData(Course $course, ?User $user = null): array
     {
-        $this->ensureCurriculumSeeded($course);
-
         $hasActiveAccess = $user ? $this->enrollmentService->hasActiveAccess($user, $course) : false;
         $pendingReceipt = $user ? PaymentReceipt::query()
             ->where('user_id', $user->id)
@@ -510,8 +496,6 @@ class StudentCourseWorkspaceService
      */
     public function resolveLessonVideo(User $user, Course $course, Video|string|int|null $videoParam = null): Video
     {
-        $this->ensureCurriculumSeeded($course);
-
         $video = null;
         if ($videoParam instanceof Video) {
             $video = $videoParam;

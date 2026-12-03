@@ -70,14 +70,14 @@
                 </div>
                 <div class="flex items-baseline gap-2">
                     <span class="font-['Baloo_Bhaijaan_2'] font-extrabold text-3xl text-[#012383] dark:text-white">
-                        {{ max($stats['total_enrolled'] ?? 0, ($isDemo ?? false) ? 1 : 0) }}
+                        {{ $stats['total_enrolled'] ?? 0 }}
                     </span>
                     <span class="text-xs text-slate-400 font-semibold">{{ __('برامج تدريبية') }}</span>
                 </div>
                 <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                     <span class="flex items-center gap-1.5">
                         <span class="size-2 rounded-full bg-[#0B2A8F]"></span>
-                        <span>{{ max($stats['in_progress_courses'] ?? 0, ($isDemo ?? false) ? 1 : 0) }} {{ __('قيد التعلّم') }}</span>
+                        <span>{{ $stats['in_progress_courses'] ?? 0 }} {{ __('قيد التعلّم') }}</span>
                     </span>
                     <span class="font-bold text-[#0B2A8F] dark:text-blue-400">{{ $stats['completed_courses'] ?? 0 }} {{ __('مكتملة') }}</span>
                 </div>
@@ -93,13 +93,13 @@
                 </div>
                 <div class="flex items-baseline gap-2">
                     <span class="font-['Baloo_Bhaijaan_2'] font-extrabold text-3xl text-emerald-600 dark:text-emerald-400">
-                        {{ ($isDemo ?? false) && ($stats['completed_lessons'] ?? 0) === 0 ? 8 : ($stats['completed_lessons'] ?? 0) }}
+                        {{ $stats['completed_lessons'] ?? 0 }}
                     </span>
                     <span class="text-xs text-slate-400 font-semibold">{{ __('محاضرة تدريبية') }}</span>
                 </div>
                 <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                     <span>{{ __('إجمالي الدروس:') }}</span>
-                    <span class="font-bold text-slate-700 dark:text-slate-200">{{ max($stats['total_lessons'] ?? 0, 20) }} {{ __('محاضرة') }}</span>
+                    <span class="font-bold text-slate-700 dark:text-slate-200">{{ $stats['total_lessons'] ?? 0 }} {{ __('محاضرة') }}</span>
                 </div>
             </div>
 
@@ -112,7 +112,7 @@
                     </div>
                 </div>
                 @php
-                    $displayAvg = ($isDemo ?? false) && ($stats['avg_progress'] ?? 0) == 0 ? 42 : ($stats['avg_progress'] ?? 0);
+                    $displayAvg = $stats['avg_progress'] ?? 0;
                 @endphp
                 <div class="flex items-baseline gap-2">
                     <span class="font-['Baloo_Bhaijaan_2'] font-extrabold text-3xl text-[#012383] dark:text-white">
@@ -158,14 +158,16 @@
         <!-- 3. Resume Learning Split-Card (Hero Card) -->
         @php
             $heroCourse = $lastWatchedCourse ?? ($enrolledCourses->first() ?? null);
-            $heroVideo = $lastWatchedVideo ?? ($heroCourse?->videos?->first() ?? null);
-            $heroCourseTitle = $heroCourse ? (app()->getLocale() === 'en' && $heroCourse->title_en ? $heroCourse->title_en : $heroCourse->title_ar) : __('أساسيات التخاطب / المستوى الثاني / الدرس ٩');
-            $heroVideoTitle = $heroVideo ? (app()->getLocale() === 'en' && $heroVideo->title_en ? $heroVideo->title_en : $heroVideo->title_ar) : __('تدريبات الوعي الصوتي ونطق الحروف');
-            $heroProgress = $lastWatchedOverall ? ($lastWatchedOverall->completion_percentage ?? 40) : (($isDemo ?? false) ? 40 : 80);
-            $heroThumbnail = $heroVideo?->thumbnail ?: ($heroCourse?->thumbnail ?: '/assets/images/video-preview.png');
-            $resumeUrl = ($heroCourse && $heroVideo)
-                ? route('lessons.show', ['course' => $heroCourse->slug, 'video' => $heroVideo->id])
-                : ($heroCourse ? route('lessons.show', ['course' => $heroCourse->slug]) : route('courses.index'));
+            $heroVideo = $lastWatchedVideo ?? ($heroCourse?->publishedVideos?->first() ?? null);
+        @endphp
+
+        @if($heroCourse && $heroVideo)
+        @php
+            $heroCourseTitle = app()->getLocale() === 'en' && $heroCourse->title_en ? $heroCourse->title_en : $heroCourse->title_ar;
+            $heroVideoTitle = app()->getLocale() === 'en' && $heroVideo->title_en ? $heroVideo->title_en : $heroVideo->title_ar;
+            $heroProgress = $lastWatchedOverall ? (float) ($lastWatchedOverall->completion_percentage ?? 0) : 0;
+            $heroThumbnail = $heroVideo->thumbnail ?: ($heroCourse->thumbnail ?: '/assets/images/video-preview.png');
+            $resumeUrl = route('lessons.show', ['course' => $heroCourse->slug, 'video' => $heroVideo->id]);
         @endphp
 
         <div class="bg-white dark:bg-slate-900 border border-[#DEE8F7] dark:border-slate-800 rounded-3xl p-5 sm:p-7 shadow-xs hover:shadow-card transition-all flex flex-col-reverse lg:flex-row items-stretch gap-6 w-full relative overflow-hidden group">
@@ -195,15 +197,15 @@
                 <div class="flex flex-col gap-2 w-full mt-auto pt-3">
                     <div class="flex items-center justify-between text-xs w-full">
                         <span class="font-bold text-[#0B2A8F] dark:text-blue-300">
-                            {{ __('٠٨:٠٠ مكتمل') }} • {{ $heroProgress }}% {{ __('مكتمل') }}
+                            {{ round($heroProgress) }}% {{ __('مكتمل') }}
                         </span>
                         <span class="font-semibold text-slate-500 dark:text-slate-400">
-                            {{ $heroProgress }}% {{ __('من الدرس') }}
+                            {{ round($heroProgress) }}% {{ __('من الدرس') }}
                         </span>
                     </div>
 
                     <div class="bg-[#DEE8F7] dark:bg-slate-800 h-2.5 rounded-full w-full overflow-hidden relative">
-                        <div class="bg-gradient-to-r from-[#0B2A8F] to-[#012383] h-full rounded-full transition-all duration-500" style="width: {{ max(10, min(100, (int) $heroProgress)) }}%"></div>
+                        <div class="bg-gradient-to-r from-[#0B2A8F] to-[#012383] h-full rounded-full transition-all duration-500" style="width: {{ max(0, min(100, (int) $heroProgress)) }}%"></div>
                     </div>
                 </div>
 
@@ -254,16 +256,17 @@
                 <!-- Duration Badge -->
                 <div class="absolute top-3 end-3 bg-[#012383]/90 backdrop-blur-md border border-white/20 rounded-full px-3 py-1 flex items-center gap-1.5 text-xs text-white z-10 shadow-sm font-bold">
                     <svg class="size-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    <span>{{ $heroVideo?->duration ? gmdate('i:s', $heroVideo->duration) . ' ' . __('دقيقة') : '٢٠:٠٠ دقيقة' }}</span>
+                    <span>{{ $heroVideo->duration_seconds ? gmdate('i:s', $heroVideo->duration_seconds) . ' ' . __('دقيقة') : __(':min دقيقة', ['min' => $heroVideo->duration_minutes]) }}</span>
                 </div>
 
                 <!-- Level Badge -->
                 <div class="absolute bottom-3 start-3 bg-black/60 backdrop-blur-md rounded-lg px-2.5 py-1 text-[11px] text-white font-bold z-10">
-                    {{ $heroCourse?->level ?? __('برنامج تدريبي معتمد') }}
+                    {{ $heroCourse->level ?? __('برنامج تدريبي معتمد') }}
                 </div>
             </div>
 
         </div>
+        @endif
 
         <!-- 4. Enrolled Courses Section -->
         <div class="flex flex-col gap-4 w-full">
@@ -273,7 +276,7 @@
                         {{ __('كورساتي المسجّلة في البرنامج') }}
                     </h2>
                     <span class="text-xs font-bold text-[#0B2A8F] dark:text-blue-300 bg-[#EAF1FB] dark:bg-slate-800 border border-[#DEE8F7] dark:border-slate-700 px-3 py-0.5 rounded-full">
-                        {{ count($myCoursesData) > 0 ? count($myCoursesData) : (($isDemo ?? false) ? 1 : 0) }} {{ __('كورس مسجّل') }}
+                        {{ count($myCoursesData) }} {{ __('كورس مسجّل') }}
                     </span>
                 </div>
 
@@ -409,70 +412,24 @@
                         </div>
                     @endforeach
                 @else
-                    <!-- Demo Card for new students -->
-                    <div class="bg-white dark:bg-slate-900 border border-[#DEE8F7] dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs hover:shadow-card hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between group">
-                        <div>
-                            <div class="h-44 rounded-t-2xl overflow-hidden relative w-full bg-[#012383] shrink-0">
-                                <img
-                                    src="/assets/images/course-topic-basics.png"
-                                    alt="{{ __('دبلوم أساسيات وتطبيقات التخاطب وتنمية اللغة') }}"
-                                    class="size-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                />
-                                <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20"></div>
-
-                                <div class="absolute top-3 end-3 z-10">
-                                    <span class="px-2.5 py-1 rounded-full bg-[#012383]/90 backdrop-blur-md text-white font-bold text-[11px] shadow-sm flex items-center gap-1.5 border border-white/20">
-                                        <span class="size-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                                        <span>{{ __('قيد المشاهدة') }}</span>
-                                    </span>
-                                </div>
-
-                                <div class="absolute bottom-2.5 inset-x-3 flex items-center justify-between text-white text-[11px] font-semibold z-10">
-                                    <span class="px-2 py-0.5 rounded-md bg-black/50 backdrop-blur-xs">
-                                        {{ __('٢٠ محاضرة تدريبية') }}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div class="p-4 sm:p-5 flex flex-col gap-2 text-start w-full">
-                                <div class="flex items-center gap-2">
-                                    <span class="text-[11px] font-bold text-[#0B2A8F] dark:text-blue-300 px-2 py-0.5 rounded bg-[#EAF1FB] dark:bg-slate-800">
-                                        {{ __('برنامج تدريبي معتمد') }}
-                                    </span>
-                                </div>
-
-                                <h3 class="font-['Baloo_Bhaijaan_2'] font-bold text-lg text-[#012383] dark:text-white leading-snug line-clamp-1 group-hover:text-[#0B2A8F] transition-colors">
-                                    {{ __('دبلوم أساسيات وتطبيقات التخاطب وتنمية اللغة') }}
-                                </h3>
-
-                                <p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                                    {{ __('دورات تخاطب شاملة , فيديوهات وتطبيقات عمليه ,شهاده معتمده من مركز الامين') }}
-                                </p>
-                            </div>
+                    <!-- Empty State (No Enrolled Courses) -->
+                    <div class="col-span-full bg-white dark:bg-slate-900 border border-[#DEE8F7] dark:border-slate-800 rounded-2xl p-8 sm:p-10 text-center flex flex-col items-center justify-center gap-3 shadow-xs">
+                        <div class="size-14 rounded-2xl bg-[#EAF1FB] dark:bg-slate-800 text-[#012383] dark:text-blue-400 flex items-center justify-center border border-[#DEE8F7] dark:border-slate-700">
+                            <svg class="size-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
                         </div>
-
-                        <div class="p-4 sm:p-5 pt-0 flex flex-col gap-3 w-full">
-                            <div class="flex flex-col gap-1.5 w-full pt-2 border-t border-slate-100 dark:border-slate-800">
-                                <div class="flex items-center justify-between text-xs">
-                                    <span class="text-slate-500 dark:text-slate-400 font-medium">{{ __('تقدّم المشاهدة') }}</span>
-                                    <span class="font-bold text-[#012383] dark:text-blue-300">٤٢٪</span>
-                                </div>
-                                <div class="bg-[#DEE8F7] dark:bg-slate-800 h-2 rounded-full overflow-hidden w-full">
-                                    <div class="h-full bg-gradient-to-r from-[#012383] to-[#0B2A8F] rounded-full transition-all duration-500" style="width: 42%"></div>
-                                </div>
-                            </div>
-
-                            <div class="pt-1">
-                                <a
-                                    href="{{ route('courses.index') }}"
-                                    class="w-full h-10 bg-[#012383] hover:bg-[#0B2A8F] text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5"
-                                    wire:navigate
-                                >
-                                    <svg class="size-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                                    <span>{{ __('متابعة الكورس') }}</span>
-                                </a>
-                            </div>
-                        </div>
+                        <h3 class="font-['Baloo_Bhaijaan_2'] font-bold text-lg text-[#012383] dark:text-white">
+                            {{ __('لم تسجّل في أي دورة تدريبية بعد') }}
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 max-w-md">
+                            {{ __('استكشف الدورات التدريبية المتاحة حالياً وانضم إلى البرنامج المناسب لك.') }}
+                        </p>
+                        <a
+                            href="{{ route('courses.index') }}"
+                            class="mt-1 h-10 px-5 rounded-xl bg-[#012383] hover:bg-[#0B2A8F] text-white font-bold text-xs flex items-center gap-2 shadow-xs transition-all"
+                            wire:navigate
+                        >
+                            <span>{{ __('استكشف الدورات المتاحة') }}</span>
+                        </a>
                     </div>
                 @endif
             </div>

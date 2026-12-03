@@ -5,4 +5,5 @@ import './loader';
 import './button-loader';
 import './modal';
 import './animations';
+import './mux-fallback';
 

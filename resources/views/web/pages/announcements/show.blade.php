@@ -32,7 +32,8 @@
                         @if($announcement->video_type === 'mux' && !empty($announcement->video_mux_playback_id))
                             @php
                                 $muxTokenService = app(\App\Services\Video\MuxTokenService::class);
-                                $isMuxSigningConfigured = $muxTokenService->isConfigured();
+                                $muxDriver = app(\App\Services\Video\Drivers\MuxDriver::class);
+                                $isMuxSigningConfigured = $muxTokenService->isConfigured() && ! in_array('public', $muxDriver->getPlaybackPolicy(), true);
                                 $showPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($announcement->video_mux_playback_id) ?? '') : '';
                                 $showStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($announcement->video_mux_playback_id) ?? '') : '';
                                 $showThumbnailToken = $isMuxSigningConfigured ? ($muxTokenService->generateThumbnailToken($announcement->video_mux_playback_id) ?? '') : '';

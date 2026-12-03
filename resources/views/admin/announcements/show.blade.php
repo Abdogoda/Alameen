@@ -110,7 +110,8 @@
                         @if($useMuxPlayer)
                             @php
                                 $muxTokenService = app(\App\Services\Video\MuxTokenService::class);
-                                $isMuxSigningConfigured = $muxTokenService->isConfigured();
+                                $muxDriver = app(\App\Services\Video\Drivers\MuxDriver::class);
+                                $isMuxSigningConfigured = $muxTokenService->isConfigured() && ! in_array('public', $muxDriver->getPlaybackPolicy(), true);
                                 $previewPlaybackToken = $isMuxSigningConfigured ? ($muxTokenService->generatePlaybackToken($announcement->video_mux_playback_id) ?? '') : '';
                                 $previewStoryboardToken = $isMuxSigningConfigured ? ($muxTokenService->generateStoryboardToken($announcement->video_mux_playback_id) ?? '') : '';
                                 $previewThumbnailToken = $isMuxSigningConfigured ? ($muxTokenService->generateThumbnailToken($announcement->video_mux_playback_id) ?? '') : '';

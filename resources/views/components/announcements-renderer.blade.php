@@ -24,7 +24,8 @@
     $bannerItems = $eligibleAnnouncements->where('display_mode', 'banner');
 
     $muxTokenService = app(\App\Services\Video\MuxTokenService::class);
-    $isMuxSigningConfigured = $muxTokenService->isConfigured();
+    $muxDriver = app(\App\Services\Video\Drivers\MuxDriver::class);
+    $isMuxSigningConfigured = $muxTokenService->isConfigured() && ! in_array('public', $muxDriver->getPlaybackPolicy(), true);
 @endphp
 
 <div

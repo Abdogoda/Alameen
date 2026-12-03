@@ -121,7 +121,8 @@
                                             $itemMuxThumbnailToken = null;
                                             if (!empty($item->video_mux_playback_id)) {
                                                 $muxTokenService = app(\App\Services\Video\MuxTokenService::class);
-                                                if ($muxTokenService->isConfigured()) {
+                                                $muxDriver = app(\App\Services\Video\Drivers\MuxDriver::class);
+                                                if ($muxTokenService->isConfigured() && ! in_array('public', $muxDriver->getPlaybackPolicy(), true)) {
                                                     $itemMuxPlaybackToken = $muxTokenService->generatePlaybackToken($item->video_mux_playback_id);
                                                     $itemMuxStoryboardToken = $muxTokenService->generateStoryboardToken($item->video_mux_playback_id);
                                                     $itemMuxThumbnailToken = $muxTokenService->generateThumbnailToken($item->video_mux_playback_id);

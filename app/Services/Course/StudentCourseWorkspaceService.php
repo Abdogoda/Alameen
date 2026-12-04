@@ -74,10 +74,12 @@ class StudentCourseWorkspaceService
         if ($courseParam instanceof Course) {
             $course = $courseParam;
         } elseif (is_string($courseParam) || is_int($courseParam)) {
-            $course = Course::query()
-                ->where('slug', (string) $courseParam)
-                ->orWhere('id', $courseParam)
-                ->first();
+            $courseKey = (string) $courseParam;
+            $course = Course::query()->where('slug', $courseKey)->first();
+
+            if (! $course && (is_int($courseParam) || ctype_digit($courseKey))) {
+                $course = Course::query()->find((int) $courseKey);
+            }
         }
 
         if (! $course && $user instanceof User) {

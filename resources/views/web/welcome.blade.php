@@ -449,7 +449,7 @@
                 <span class="text-xs font-bold text-emerald-600 bg-[#EEF7F3] px-2.5 py-1 rounded-lg">
                   {{ __('landing.includedInSubscription') }}
                 </span>
-                <a href="{{ route('courses.show') }}" class="px-4 py-2 bg-[#012383] hover:bg-[#0B2A8F] text-white text-xs font-bold rounded-xl transition-colors shadow-xs">
+                <a href="{{ route('courses.show', $course->slug ?: $course->id) }}" class="px-4 py-2 bg-[#012383] hover:bg-[#0B2A8F] text-white text-xs font-bold rounded-xl transition-colors shadow-xs">
                   {{ __('landing.viewCourseDetails') }}
                 </a>
               </div>

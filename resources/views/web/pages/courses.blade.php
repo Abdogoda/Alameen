@@ -92,7 +92,7 @@
                     {{ __('catalog.includedInPlan') }}
                   </span>
                   <a
-                    href="{{ route('courses.show') }}"
+                    href="{{ route('courses.show', $course->slug ?: $course->id) }}"
                     class="px-4 py-2 bg-[#012383] hover:bg-[#0B2A8F] text-white text-xs font-bold rounded-xl transition-colors shadow-xs"
                     data-i18n="catalog.viewCourseDetails"
                   >
